@@ -146,6 +146,34 @@
         </div>
         <div id="dynamic-controls" class="space-y-4"></div>
       </div>
+
+      <!-- Long-form Stage Motion & Atmosphere -->
+      <div class="border-t border-slate-800 pt-4 space-y-3">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Stage Motion &amp; Atmosphere</h2>
+
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-300">Slow Camera Drift</span>
+          <input id="stage-drift-toggle" type="checkbox" checked class="w-4 h-4 rounded accent-indigo-500 cursor-pointer" />
+        </div>
+
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-300">Cinematic Vignette</span>
+          <input id="stage-vignette-toggle" type="checkbox" checked class="w-4 h-4 rounded accent-indigo-500 cursor-pointer" />
+        </div>
+
+        <div class="space-y-1">
+          <div class="flex justify-between text-xs">
+            <span class="font-medium text-slate-300">Auto-Switch Preset</span>
+            <span id="stage-auto-cycle-label" class="font-mono text-slate-400">Off</span>
+          </div>
+          <select id="stage-auto-cycle-select" class="w-full rounded-xl bg-slate-800 border border-slate-700 text-xs text-slate-200 px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="0" selected>Off (Stay on Current)</option>
+            <option value="20">Every 20 Seconds</option>
+            <option value="40">Every 40 Seconds</option>
+            <option value="60">Every 60 Seconds</option>
+          </select>
+        </div>
+      </div>
     </aside>
   </main>
 
@@ -261,336 +289,372 @@
           { key: 'glow', label: 'Glow Effect', type: 'checkbox' },
         ],
         render(ctx, width, height, { freq }, params) {
-          ctx.fillStyle = params.bgColor;
-          ctx.fillRect(0, 0, width, height);
+          const w = width;
+          const h = height;
+          const bg = params.bgColor || '#090d16';
+
+          // Atmospheric backdrop gradient + subtle radial stage light
+          const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+          bgGrad.addColorStop(0, bg);
+          bgGrad.addColorStop(1, '#03050a');
+          ctx.fillStyle = bgGrad;
+          ctx.fillRect(0, 0, w, h);
+
+          const ambientGlow = ctx.createRadialGradient(w * 0.5, h * 0.62, Math.min(w, h) * 0.04, w * 0.5, h * 0.5, Math.max(w, h) * 0.62);
+          ambientGlow.addColorStop(0, 'rgba(99, 102, 241, 0.14)');
+          ambientGlow.addColorStop(0.55, 'rgba(236, 72, 153, 0.05)');
+          ambientGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = ambientGlow;
+          ctx.fillRect(0, 0, w, h);
 
           const count = Math.max(8, Number(params.barCount) || 64);
           const gap = Math.max(0, Number(params.barGap) || 0);
           const sens = Number(params.sensitivity) || 1.0;
           const maxRadius = Number(params.cornerRadius) ?? 8;
-          const padX = Math.round(width * 0.06);
-          const padY = Math.round(height * 0.12);
-          const usableW = Math.max(10, width - padX * 2);
-          const usableH = Math.max(10, height - padY * 2);
+          const padX = Math.round(w * 0.06);
+          const padY = Math.round(h * 0.14);
+          const usableW = Math.max(10, w - padX * 2);
+          const usableH = Math.max(10, h - padY * 2);
           const barW = Math.max(2, (usableW - gap * (count - 1)) / count);
+          const baselineY = h - padY;
 
-          const grad = ctx.createLinearGradient(0, padY + usableH, 0, padY);
+          // Subtle baseline floor line & faint guide ticks
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(padX, baselineY + 1);
+          ctx.lineTo(padX + usableW, baselineY + 1);
+          ctx.stroke();
+          ctx.restore();
+
+          const grad = ctx.createLinearGradient(0, baselineY, 0, padY);
           grad.addColorStop(0, params.primaryColor);
-          grad.addColorStop(1, params.secondaryColor);
+          grad.addColorStop(0.65, params.secondaryColor);
+          grad.addColorStop(1, '#ffffff');
 
           ctx.save();
           if (params.glow) {
             ctx.shadowColor = params.secondaryColor;
-            ctx.shadowBlur = Math.round(width * 0.012);
+            ctx.shadowBlur = Math.round(w * 0.014);
           }
-          ctx.fillStyle = grad;
 
           const usableBins = Math.max(1, Math.floor((freq ? freq.length : 128) * 0.75));
           const halfCount = params.mirror ? Math.ceil(count / 2) : count;
+
+          const drawSingleBar = (x, barHeight) => {
+            const r = Math.min(barW / 2, maxRadius, barHeight * 0.5);
+            const y = baselineY - barHeight;
+
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.roundRect(x, y, barW, barHeight, [r, r, 0, 0]);
+            ctx.fill();
+
+            // Crisp top highlight cap for depth
+            if (barHeight > 6) {
+              ctx.save();
+              ctx.shadowBlur = 0;
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+              ctx.fillRect(x + 1, y, Math.max(1, barW - 2), Math.min(2.5, barHeight * 0.12));
+              ctx.restore();
+            }
+
+            // Soft downward floor reflection
+            const reflH = Math.min(usableH * 0.18, barHeight * 0.35);
+            if (reflH > 2) {
+              const reflGrad = ctx.createLinearGradient(0, baselineY + 2, 0, baselineY + 2 + reflH);
+              reflGrad.addColorStop(0, 'rgba(236, 72, 153, 0.22)');
+              reflGrad.addColorStop(1, 'rgba(99, 102, 241, 0)');
+              ctx.save();
+              ctx.shadowBlur = 0;
+              ctx.fillStyle = reflGrad;
+              ctx.fillRect(x, baselineY + 2, barW, reflH);
+              ctx.restore();
+            }
+          };
 
           for (let i = 0; i < halfCount; i++) {
             const binIdx = Math.min(usableBins - 1, Math.floor((i / halfCount) * usableBins));
             const rawNorm = freq && freq.length ? freq[binIdx] / 255 : 0.08;
             const norm = Math.max(0, Math.min(1, rawNorm * sens));
-            const h = Math.max(4, norm * usableH);
-            const r = Math.min(barW / 2, maxRadius);
+            const barH = Math.max(4, norm * usableH);
 
             if (params.mirror) {
               const leftIdx = halfCount - 1 - i;
               const rightIdx = count - 1 - leftIdx;
               const xLeft = padX + leftIdx * (barW + gap);
               const xRight = padX + rightIdx * (barW + gap);
-              const y = height - padY - h;
 
-              ctx.beginPath();
-              ctx.roundRect(xLeft, y, barW, h, [r, r, 0, 0]);
-              ctx.fill();
-
+              drawSingleBar(xLeft, barH);
               if (xRight !== xLeft) {
-                ctx.beginPath();
-                ctx.roundRect(xRight, y, barW, h, [r, r, 0, 0]);
-                ctx.fill();
+                drawSingleBar(xRight, barH);
               }
             } else {
               const x = padX + i * (barW + gap);
-              const y = height - padY - h;
-
-              ctx.beginPath();
-              ctx.roundRect(x, y, barW, h, [r, r, 0, 0]);
-              ctx.fill();
+              drawSingleBar(x, barH);
             }
           }
           ctx.restore();
         },
       },
 
-      midniteCityLed: {
-        id: 'midniteCityLed',
-        name: 'Midnite City LED Matrix',
-        description: 'Segmented LED brick columns over a dim unlit skyline grid and deep midnight gradient sky.',
+      minimalDotMatrix: {
+        id: 'minimalDotMatrix',
+        name: 'Minimal Dot Matrix Field',
+        description: 'Clean dark dot matrix grid with audio-reactive dot brightness and optional TRACK TITLE / ARTIST NAME header.',
         defaults: {
-          columns: 52,
+          cols: 68,
           rows: 22,
-          segmentGapX: 3,
-          segmentGapY: 3,
           sensitivity: 1.0,
-          baseMargin: 0.14,
-          primaryColor: '#d946ef',
-          secondaryColor: '#a855f7',
-          skyTopColor: '#050814',
-          skyBottomColor: '#121933',
-          glow: true,
-        },
-        controls: [
-          { key: 'columns', label: 'LED Columns', type: 'range', min: 20, max: 96, step: 2 },
-          { key: 'rows', label: 'LED Rows', type: 'range', min: 10, max: 40, step: 1 },
-          { key: 'segmentGapX', label: 'Horizontal Gap', type: 'range', min: 1, max: 8, step: 1 },
-          { key: 'segmentGapY', label: 'Vertical Gap', type: 'range', min: 1, max: 8, step: 1 },
-          { key: 'sensitivity', label: 'Sensitivity', type: 'range', min: 0.4, max: 2.2, step: 0.1 },
-          { key: 'baseMargin', label: 'Bottom Margin', type: 'range', min: 0.06, max: 0.28, step: 0.01 },
-          { key: 'primaryColor', label: 'LED Low Color', type: 'color' },
-          { key: 'secondaryColor', label: 'LED Peak Color', type: 'color' },
-          { key: 'skyTopColor', label: 'Sky Top', type: 'color' },
-          { key: 'skyBottomColor', label: 'Sky Horizon', type: 'color' },
-          { key: 'glow', label: 'LED Bloom', type: 'checkbox' },
-        ],
-        render(ctx, width, height, { freq }, params) {
-          const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
-          skyGrad.addColorStop(0, params.skyTopColor || '#050814');
-          skyGrad.addColorStop(1, params.skyBottomColor || '#121933');
-          ctx.fillStyle = skyGrad;
-          ctx.fillRect(0, 0, width, height);
-
-          const cols = Math.max(12, Number(params.columns) || 52);
-          const rows = Math.max(6, Number(params.rows) || 22);
-          const gapX = Math.max(1, Number(params.segmentGapX) || 3);
-          const gapY = Math.max(1, Number(params.segmentGapY) || 3);
-          const sens = Number(params.sensitivity) || 1.0;
-          const marginFrac = Number(params.baseMargin) ?? 0.14;
-
-          const padX = Math.round(width * 0.06);
-          const padY = Math.round(height * marginFrac);
-          const gridW = Math.max(20, width - padX * 2);
-          const gridH = Math.max(20, height - padY * 2);
-
-          const cellW = Math.max(3, (gridW - gapX * (cols - 1)) / cols);
-          const cellH = Math.max(3, (gridH - gapY * (rows - 1)) / rows);
-
-          const usableBins = Math.max(1, Math.floor((freq ? freq.length : 512) * 0.72));
-
-          // Dim unlit LED background grid
-          ctx.save();
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
-          for (let r = 0; r < rows; r++) {
-            const y = height - padY - (r + 1) * cellH - r * gapY;
-            for (let c = 0; c < cols; c++) {
-              const x = padX + c * (cellW + gapX);
-              ctx.beginPath();
-              ctx.roundRect(x, y, cellW, cellH, Math.min(2.5, cellH * 0.35));
-              ctx.fill();
-            }
-          }
-          ctx.restore();
-
-          // Lit LED bricks per column
-          const brickGrad = ctx.createLinearGradient(0, height - padY, 0, height - padY - gridH);
-          brickGrad.addColorStop(0, params.primaryColor || '#d946ef');
-          brickGrad.addColorStop(1, params.secondaryColor || '#a855f7');
-
-          ctx.save();
-          if (params.glow) {
-            ctx.shadowColor = params.primaryColor || '#d946ef';
-            ctx.shadowBlur = Math.max(6, Math.round(width * 0.01));
-          }
-          ctx.fillStyle = brickGrad;
-
-          for (let c = 0; c < cols; c++) {
-            const binIdx = Math.min(usableBins - 1, Math.floor((c / cols) * usableBins));
-            const rawAmp = freq && freq.length ? freq[binIdx] / 255 : 0.15;
-            const norm = Math.max(0, Math.min(1, rawAmp * sens));
-            const litRows = Math.max(1, Math.round(norm * rows));
-            const x = padX + c * (cellW + gapX);
-
-            for (let r = 0; r < litRows; r++) {
-              const y = height - padY - (r + 1) * cellH - r * gapY;
-              ctx.beginPath();
-              ctx.roundRect(x, y, cellW, cellH, Math.min(2.5, cellH * 0.35));
-              ctx.fill();
-            }
-          }
-          ctx.restore();
-        },
-      },
-
-      halftoneSingingFace: {
-        id: 'halftoneSingingFace',
-        name: 'Halftone Singing Face',
-        description: 'Procedural 3D-shaded halftone dot portrait that sings, opens its jaw, and shifts expression with vocal and bass energy.',
-        defaults: {
-          spacing: 13,
-          maxDotScale: 0.92,
-          sensitivity: 1.0,
-          singAmount: 1.0,
-          headBob: 0.6,
+          showHeader: true,
+          trackTitle: 'TRACK TITLE',
+          artistName: 'ARTIST NAME',
           dotColor: '#f8fafc',
-          accentColor: '#38bdf8',
-          bgColor: '#060811',
+          bgColor: '#040508',
           glow: false,
         },
         controls: [
-          { key: 'spacing', label: 'Dot Grid Spacing', type: 'range', min: 7, max: 24, step: 1 },
-          { key: 'maxDotScale', label: 'Max Dot Size', type: 'range', min: 0.45, max: 1.2, step: 0.05 },
-          { key: 'sensitivity', label: 'Vocal Sensitivity', type: 'range', min: 0.4, max: 2.2, step: 0.1 },
-          { key: 'singAmount', label: 'Mouth / Jaw Motion', type: 'range', min: 0.2, max: 2.0, step: 0.1 },
-          { key: 'headBob', label: 'Head Groove', type: 'range', min: 0, max: 1.5, step: 0.1 },
+          { key: 'cols', label: 'Dot Columns', type: 'range', min: 24, max: 120, step: 2 },
+          { key: 'rows', label: 'Dot Rows', type: 'range', min: 8, max: 40, step: 1 },
+          { key: 'sensitivity', label: 'Audio Reactivity', type: 'range', min: 0.4, max: 2.2, step: 0.1 },
+          { key: 'showHeader', label: 'Show Title / Artist', type: 'checkbox' },
           { key: 'dotColor', label: 'Dot Color', type: 'color' },
-          { key: 'accentColor', label: 'Highlight Accent', type: 'color' },
           { key: 'bgColor', label: 'Background', type: 'color' },
           { key: 'glow', label: 'Soft Dot Glow', type: 'checkbox' },
         ],
         render(ctx, width, height, { freq }, params, time = 0) {
-          ctx.fillStyle = params.bgColor || '#060811';
+          const bg = params.bgColor || '#040508';
+          const bgGrad = ctx.createRadialGradient(width * 0.5, height * 0.52, Math.min(width, height) * 0.05, width * 0.5, height * 0.5, Math.max(width, height) * 0.68);
+          bgGrad.addColorStop(0, '#0b0e17');
+          bgGrad.addColorStop(0.6, bg);
+          bgGrad.addColorStop(1, '#020204');
+          ctx.fillStyle = bgGrad;
           ctx.fillRect(0, 0, width, height);
 
-          const len = freq && freq.length ? freq.length : 512;
+          const cols = Math.max(12, Number(params.cols) || 68);
+          const rows = Math.max(4, Number(params.rows) || 22);
           const sens = Number(params.sensitivity) || 1.0;
-          const singAmt = Number(params.singAmount) || 1.0;
-          const bobAmt = Number(params.headBob) || 0.6;
+          const len = freq && freq.length ? freq.length : 512;
+          const usableBins = Math.max(1, Math.floor(len * 0.72));
 
-          let subSum = 0;
-          for (let i = 1; i < Math.min(14, len); i++) subSum += freq[i] / 255;
-          const bass = Math.min(1, (subSum / 13) * sens);
-
-          let vocalSum = 0;
-          for (let i = 14; i < Math.min(96, len); i++) vocalSum += freq[i] / 255;
-          const vocal = Math.min(1, (vocalSum / 82) * sens);
-
-          let highSum = 0;
-          for (let i = 96; i < Math.min(220, len); i++) highSum += freq[i] / 255;
-          const high = Math.min(1, (highSum / 124) * sens);
-
-          const jawOpen = Math.min(1, vocal * 0.85 * singAmt + bass * 0.25 * singAmt);
-          const mouthRound = 0.55 + 0.45 * Math.sin(time * 9.5 + high * 4.0);
-          const browLift = vocal * 0.025 * singAmt + high * 0.015;
-          const blinkWave = Math.sin(time * 1.45);
-          const eyeSquint = blinkWave > 0.97 ? 0.85 : vocal * 0.22;
-
+          const padX = Math.round(width * 0.06);
+          const topPad = Math.round(height * 0.24);
+          const botPad = Math.round(height * 0.14);
+          const fieldW = Math.max(20, width - padX * 2);
+          const fieldH = Math.max(20, height - topPad - botPad);
           const minDim = Math.min(width, height);
-          const headCx = width * 0.5 + Math.sin(time * 2.1) * minDim * 0.014 * bobAmt;
-          const headCy = height * 0.51 + Math.cos(time * 4.2) * minDim * 0.012 * bass * bobAmt;
-          const tilt = Math.sin(time * 1.7) * 0.045 * bobAmt;
 
-          const faceRx = minDim * 0.245;
-          const faceRy = minDim * 0.335;
+          if (params.showHeader !== false) {
+            const titleSize = Math.max(14, Math.round(minDim * 0.022));
+            const artistSize = Math.max(10, Math.round(minDim * 0.012));
+            const headerX = padX;
+            const headerY = Math.round(height * 0.14);
 
-          // Evaluates 3D-shaded facial luminance (0 = dark recess/shadow, 1 = lit skin/highlight)
-          const sampleFaceLuminance = (px, py) => {
-            const dx = px - headCx;
-            const dy = py - headCy;
-            const cosT = Math.cos(-tilt);
-            const sinT = Math.sin(-tilt);
-            const lx = (dx * cosT - dy * sinT) / faceRx;
-            const ly = (dx * sinT + dy * cosT) / faceRy;
+            ctx.save();
+            ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
+            ctx.font = `600 ${titleSize}px Inter, system-ui, sans-serif`;
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(String(params.trackTitle || 'TRACK TITLE').toUpperCase(), headerX, headerY);
 
-            // Taper chin slightly for natural face silhouette
-            const chinTaper = ly > 0 ? 1 + ly * 0.22 : 1 - Math.abs(ly) * 0.08;
-            const radial = Math.hypot(lx * chinTaper, ly);
-            if (radial > 1.03) return 0;
+            // Subtle accent rule between track title and artist
+            ctx.fillStyle = 'rgba(248, 250, 252, 0.22)';
+            ctx.fillRect(headerX, headerY + Math.round(titleSize * 0.08), Math.round(titleSize * 1.4), 1);
 
-            const edgeSoft = Math.max(0, Math.min(1, (1.03 - radial) / 0.14));
-
-            // Base 3D sphere/cheek/forehead lighting from upper-left key light
-            const nx = lx * 0.85;
-            const ny = ly * 0.85;
-            const nz = Math.sqrt(Math.max(0.05, 1 - Math.min(0.95, nx * nx + ny * ny)));
-            let lum = 0.16 + 0.68 * Math.max(0, -nx * 0.42 - ny * 0.35 + nz * 0.82);
-
-            // Cheekbone & brow highlight sculpt
-            const cheekDist = Math.hypot((Math.abs(lx) - 0.46) * 1.4, (ly - 0.04) * 2.1);
-            lum += 0.14 * Math.exp(-cheekDist * cheekDist * 2.4);
-
-            // Eyebrows
-            const browY = -0.27 - browLift;
-            const browDist = Math.hypot((Math.abs(lx) - 0.36) * 2.3, (ly - browY) * 11.0);
-            lum -= 0.42 * Math.exp(-browDist * browDist * 2.2);
-
-            // Eyes (socket + lid + pupil highlight)
-            const eyeY = -0.15 + eyeSquint * 0.02;
-            const eyeX = 0.35;
-            const eyeDx = (Math.abs(lx) - eyeX) * 3.1;
-            const eyeDy = (ly - eyeY) * (6.2 + eyeSquint * 8.0);
-            const eyeDist = Math.hypot(eyeDx, eyeDy);
-            lum -= 0.48 * Math.exp(-eyeDist * eyeDist * 2.6);
-            if (eyeDist < 0.42) {
-              lum += 0.24 * (1 + vocal * 0.4);
-            }
-
-            // Nose bridge & tip
-            const bridgeDist = Math.hypot(lx * 5.2, Math.max(0, ly + 0.14) * 2.6);
-            lum += 0.18 * Math.exp(-bridgeDist * bridgeDist * 2.2);
-            const tipDist = Math.hypot(lx * 4.2, (ly - 0.13) * 5.5);
-            lum += 0.22 * Math.exp(-tipDist * tipDist * 2.5);
-            const nostrilDist = Math.hypot((Math.abs(lx) - 0.11) * 7.5, (ly - 0.16) * 8.5);
-            lum -= 0.36 * Math.exp(-nostrilDist * nostrilDist * 2.4);
-
-            // Singing mouth: upper/lower lips + dark singing interior cavity
-            const mouthY = 0.39 + jawOpen * 0.035;
-            const mouthW = 0.24 + mouthRound * 0.08 + vocal * 0.06;
-            const mouthH = 0.035 + jawOpen * 0.135;
-            const mNormX = lx / mouthW;
-            const mNormY = (ly - mouthY) / mouthH;
-            const mDist = Math.hypot(mNormX, mNormY);
-
-            // Lip rim highlights around mouth
-            const lipRing = Math.exp(-Math.pow((mDist - 0.95) * 3.2, 2));
-            lum += 0.22 * lipRing * edgeSoft;
-
-            // Inner mouth opening darkens as jaw opens to sing
-            if (mDist < 1.0) {
-              const cavityDepth = Math.max(0, 1 - mDist * mDist);
-              lum *= 1 - cavityDepth * (0.45 + 0.5 * jawOpen);
-            }
-
-            // Chin shadow under lower lip
-            const chinShadow = Math.exp(-Math.pow((ly - (mouthY + mouthH * 1.45)) * 7.5, 2)) * Math.exp(-lx * lx * 4.0);
-            lum -= 0.24 * chinShadow;
-
-            return Math.max(0, Math.min(1, lum * edgeSoft));
-          };
-
-          const scale = width / 1920;
-          const step = Math.max(5, Math.round((Number(params.spacing) || 13) * scale));
-          const maxScale = Number(params.maxDotScale) || 0.92;
-          const maxRadius = step * 0.5 * maxScale;
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.82)';
+            ctx.font = `500 ${artistSize}px Inter, system-ui, sans-serif`;
+            ctx.letterSpacing = '0.18em';
+            ctx.textBaseline = 'top';
+            ctx.fillText(String(params.artistName || 'ARTIST NAME').toUpperCase(), headerX, headerY + Math.round(titleSize * 0.24));
+            ctx.restore();
+          }
 
           ctx.save();
           if (params.glow) {
-            ctx.shadowColor = params.accentColor || '#38bdf8';
-            ctx.shadowBlur = Math.max(4, Math.round(step * 0.7));
+            ctx.shadowColor = params.dotColor || '#f8fafc';
+            ctx.shadowBlur = Math.max(4, Math.round(minDim * 0.007));
           }
 
-          let rowIdx = 0;
-          for (let y = step * 0.5; y < height; y += step) {
-            const rowOffset = (rowIdx % 2) * (step * 0.5);
-            for (let x = step * 0.5 + rowOffset; x < width; x += step) {
-              const lum = sampleFaceLuminance(x, y);
-              if (lum <= 0.03) continue;
+          const baseRadius = Math.max(0.95, Math.min(fieldW / cols, fieldH / rows) * 0.13);
+          const dotCol = params.dotColor || '#f8fafc';
 
-              const binIdx = Math.min(len - 1, Math.floor((x / width) * (len * 0.65)));
-              const binAmp = freq && freq.length ? freq[binIdx] / 255 : 0.1;
-              const vocalBoost = 1 + (vocal * 0.22 + binAmp * 0.14) * singAmt;
-              const r = Math.min(maxRadius * 1.15, lum * maxRadius * vocalBoost);
-              if (r < 0.5) continue;
+          for (let r = 0; r < rows; r++) {
+            const rowFrac = rows === 1 ? 0.5 : r / (rows - 1);
+            const y = topPad + rowFrac * fieldH;
+            const centerDistY = Math.abs(rowFrac - 0.5) * 2;
+            const edgeFadeY = 1 - Math.pow(centerDistY, 2.4) * 0.35;
 
-              ctx.fillStyle = lum > 0.78 && high > 0.35
-                ? (params.accentColor || '#38bdf8')
-                : (params.dotColor || '#f8fafc');
-              ctx.globalAlpha = Math.min(1, 0.35 + lum * 0.65);
+            for (let c = 0; c < cols; c++) {
+              const colFrac = cols === 1 ? 0.5 : c / (cols - 1);
+              const x = padX + colFrac * fieldW;
+              const edgeFadeX = 1 - Math.pow(Math.abs(colFrac - 0.5) * 2, 2.2) * 0.28;
+
+              const binIdx = Math.min(usableBins - 1, Math.floor(colFrac * usableBins));
+              const amp = freq && freq.length ? freq[binIdx] / 255 : 0.1;
+              const waveEnvelope = Math.max(0, 1 - Math.abs(centerDistY - amp * 0.65 * sens) * 1.45);
+              const shimmer = 0.85 + 0.15 * Math.sin(time * 2.5 + c * 0.25 + r * 0.4);
+              const energy = Math.min(1, (0.12 + waveEnvelope * amp * 1.35 * sens) * shimmer) * edgeFadeX * edgeFadeY;
+
+              const radius = Math.max(0.75, baseRadius * (0.78 + energy * 1.05));
+              ctx.fillStyle = dotCol;
+              ctx.globalAlpha = Math.max(0.06, Math.min(0.95, 0.1 + energy * 0.85));
               ctx.beginPath();
-              ctx.arc(x, y, r, 0, Math.PI * 2);
+              ctx.arc(x, y, radius, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Bright hot center pin on high-energy dots
+              if (energy > 0.68) {
+                ctx.fillStyle = '#ffffff';
+                ctx.globalAlpha = Math.min(0.9, (energy - 0.5) * 1.6);
+                ctx.beginPath();
+                ctx.arc(x, y, radius * 0.42, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          }
+          ctx.restore();
+        },
+      },
+
+      scrollingDotMatrix: {
+        id: 'scrollingDotMatrix',
+        name: 'Scrolling Dot Matrix Strip',
+        description: 'Endless right-to-left drifting dot matrix strip with shifting pastel colours, audio-reactive dot brightness, and optional TRACK TITLE / ARTIST NAME header.',
+        defaults: {
+          cols: 68,
+          rows: 22,
+          scrollSpeed: 0.45,
+          pastelShiftSpeed: 0.25,
+          sensitivity: 1.0,
+          showHeader: true,
+          trackTitle: 'TRACK TITLE',
+          artistName: 'ARTIST NAME',
+          dotColor: '#f8fafc',
+          bgColor: '#040508',
+          glow: false,
+        },
+        controls: [
+          { key: 'cols', label: 'Dot Columns', type: 'range', min: 24, max: 120, step: 2 },
+          { key: 'rows', label: 'Dot Rows', type: 'range', min: 8, max: 40, step: 1 },
+          { key: 'scrollSpeed', label: 'Drift Speed (R → L)', type: 'range', min: 0.05, max: 2.0, step: 0.05 },
+          { key: 'pastelShiftSpeed', label: 'Pastel Hue Shift', type: 'range', min: 0, max: 1.5, step: 0.05 },
+          { key: 'sensitivity', label: 'Audio Reactivity', type: 'range', min: 0.4, max: 2.2, step: 0.1 },
+          { key: 'showHeader', label: 'Show Title / Artist', type: 'checkbox' },
+          { key: 'bgColor', label: 'Background', type: 'color' },
+          { key: 'glow', label: 'Soft Dot Glow', type: 'checkbox' },
+        ],
+        render(ctx, width, height, { freq }, params, time = 0) {
+          const bg = params.bgColor || '#040508';
+          const baseHue = (time * (Number(params.pastelShiftSpeed) ?? 0.25) * 32) % 360;
+
+          // Deep atmospheric backdrop with a soft pastel ambient wash
+          const bgGrad = ctx.createRadialGradient(
+            width * 0.55,
+            height * 0.5,
+            Math.min(width, height) * 0.06,
+            width * 0.5,
+            height * 0.5,
+            Math.max(width, height) * 0.72
+          );
+          bgGrad.addColorStop(0, `hsla(${baseHue.toFixed(1)}, 42%, 11%, 0.42)`);
+          bgGrad.addColorStop(0.55, bg);
+          bgGrad.addColorStop(1, '#020205');
+          ctx.fillStyle = bgGrad;
+          ctx.fillRect(0, 0, width, height);
+
+          const cols = Math.max(12, Number(params.cols) || 68);
+          const rows = Math.max(4, Number(params.rows) || 22);
+          const scrollSpeed = Number(params.scrollSpeed) ?? 0.45;
+          const sens = Number(params.sensitivity) || 1.0;
+          const len = freq && freq.length ? freq.length : 512;
+          const usableBins = Math.max(1, Math.floor(len * 0.72));
+
+          const padX = Math.round(width * 0.06);
+          const topPad = Math.round(height * 0.24);
+          const botPad = Math.round(height * 0.14);
+          const fieldW = Math.max(20, width - padX * 2);
+          const fieldH = Math.max(20, height - topPad - botPad);
+          const minDim = Math.min(width, height);
+
+          if (params.showHeader !== false) {
+            const titleSize = Math.max(14, Math.round(minDim * 0.022));
+            const artistSize = Math.max(10, Math.round(minDim * 0.012));
+            const headerX = padX;
+            const headerY = Math.round(height * 0.14);
+
+            ctx.save();
+            ctx.shadowColor = `hsla(${baseHue.toFixed(1)}, 90%, 75%, 0.35)`;
+            ctx.shadowBlur = 12;
+            ctx.fillStyle = `hsla(${baseHue.toFixed(1)}, 88%, 88%, 0.96)`;
+            ctx.font = `600 ${titleSize}px Inter, system-ui, sans-serif`;
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(String(params.trackTitle || 'TRACK TITLE').toUpperCase(), headerX, headerY);
+
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = `hsla(${((baseHue + 45) % 360).toFixed(1)}, 78%, 80%, 0.84)`;
+            ctx.font = `500 ${artistSize}px Inter, system-ui, sans-serif`;
+            ctx.letterSpacing = '0.18em';
+            ctx.textBaseline = 'top';
+            ctx.fillText(String(params.artistName || 'ARTIST NAME').toUpperCase(), headerX, headerY + Math.round(titleSize * 0.24));
+            ctx.restore();
+          }
+
+          // Positive drift offset moves the continuous wave field right-to-left across the screen
+          const driftPhase = time * scrollSpeed * 9.5;
+          const uniformRadius = Math.max(1.15, Math.min(fieldW / cols, fieldH / rows) * 0.145);
+
+          ctx.save();
+          if (params.glow) {
+            ctx.shadowColor = `hsl(${baseHue.toFixed(1)}, 85%, 78%)`;
+            ctx.shadowBlur = Math.max(4, Math.round(minDim * 0.007));
+          }
+
+          for (let r = 0; r < rows; r++) {
+            const rowFrac = rows === 1 ? 0.5 : r / (rows - 1);
+            const y = topPad + rowFrac * fieldH;
+            const centerDistY = Math.abs(rowFrac - 0.5) * 2;
+            const rowDepthFade = 1 - Math.pow(centerDistY, 2.2) * 0.25;
+
+            for (let c = 0; c < cols; c++) {
+              const colFrac = cols === 1 ? 0.5 : c / (cols - 1);
+              const x = padX + colFrac * fieldW;
+              const colEdgeFade = 1 - Math.pow(Math.abs(colFrac - 0.5) * 2, 2.4) * 0.22;
+
+              // Anchor frequency sampling to screen position while sweeping a clear wave right-to-left
+              const binIdx = Math.min(usableBins - 1, Math.floor(colFrac * usableBins));
+              const amp = freq && freq.length ? freq[binIdx] / 255 : 0.12;
+
+              const coordX = c * 0.22 + driftPhase;
+              const coordY = r * 0.34;
+              const primarySweep = 0.5 + 0.5 * Math.sin(coordX + Math.sin(coordY * 0.9 - time * 0.8) * 1.4);
+              const secondaryFlow = 0.5 + 0.5 * Math.cos(coordX * 1.73 - coordY * 1.45 + time * 1.2);
+              const nonRepeatingFlow = 0.65 * primarySweep + 0.35 * secondaryFlow;
+
+              const waveEnvelope = Math.max(0, 1 - Math.abs(centerDistY - (0.2 + amp * 0.6 * sens)) * 1.25);
+              const energy = Math.min(
+                1,
+                (0.08 + waveEnvelope * amp * (0.45 + nonRepeatingFlow * 1.55) * sens) * (0.55 + 0.75 * nonRepeatingFlow)
+              ) * rowDepthFade * colEdgeFade;
+
+              // Soft pastel HSL gradient shifting smoothly over time
+              const dotHue = (baseHue + colFrac * 85 + rowFrac * 30 + nonRepeatingFlow * 45) % 360;
+              const saturation = 76 + Math.round(energy * 18);
+              const lightness = 76 + Math.round(energy * 16);
+
+              // Subtle soft halo behind peak dots for richer visual depth without changing dot radius
+              if (energy > 0.55) {
+                ctx.fillStyle = `hsla(${dotHue.toFixed(1)}, ${saturation}%, ${lightness}%, ${(energy * 0.22).toFixed(3)})`;
+                ctx.beginPath();
+                ctx.arc(x, y, uniformRadius * 2.1, 0, Math.PI * 2);
+                ctx.fill();
+              }
+
+              ctx.fillStyle = `hsl(${dotHue.toFixed(1)}, ${saturation}%, ${lightness}%)`;
+              ctx.globalAlpha = Math.max(0.06, Math.min(0.97, 0.07 + energy * 0.9));
+              ctx.beginPath();
+              ctx.arc(x, y, uniformRadius, 0, Math.PI * 2);
               ctx.fill();
             }
-            rowIdx++;
           }
           ctx.restore();
         },
@@ -621,9 +685,7 @@
           { key: 'glow', label: 'Neon Glow', type: 'checkbox' },
         ],
         render(ctx, width, height, { freq }, params, time = 0) {
-          ctx.fillStyle = params.bgColor || '#070913';
-          ctx.fillRect(0, 0, width, height);
-
+          const bg = params.bgColor || '#070913';
           const cx = width * 0.5;
           const cy = height * 0.5;
           const minDim = Math.min(width, height);
@@ -634,12 +696,34 @@
           for (let i = 1; i < Math.min(18, len); i++) bassSum += freq[i] / 255;
           const bass = Math.min(1.4, (bassSum / 17) * punch);
 
+          // Atmospheric radial backdrop + pulsing shockwave rings
+          const bgGrad = ctx.createRadialGradient(cx, cy, minDim * 0.03, cx, cy, Math.max(width, height) * 0.65);
+          bgGrad.addColorStop(0, `rgba(34, 211, 238, ${(0.08 + bass * 0.12).toFixed(3)})`);
+          bgGrad.addColorStop(0.45, `rgba(232, 121, 249, ${(0.05 + bass * 0.07).toFixed(3)})`);
+          bgGrad.addColorStop(1, bg);
+          ctx.fillStyle = bgGrad;
+          ctx.fillRect(0, 0, width, height);
+
           const baseR = minDim * (Number(params.emblemRadius) || 0.11) * (1 + bass * 0.22);
           const bars = Math.max(12, Number(params.radialBars) || 72);
           const maxBarLen = minDim * 0.24 * punch;
           const usableBins = Math.max(1, Math.floor(len * 0.7));
 
-          // Deterministic outward-drifting particles
+          // Expanding shockwave rings synced with bass energy
+          ctx.save();
+          for (let ring = 0; ring < 2; ring++) {
+            const wavePhase = ((time * 0.65 + ring * 0.5) % 1);
+            const ringR = baseR * 1.1 + wavePhase * minDim * (0.28 + bass * 0.12);
+            ctx.strokeStyle = ring === 0 ? (params.primaryColor || '#22d3ee') : (params.secondaryColor || '#e879f9');
+            ctx.globalAlpha = (1 - wavePhase) * (0.18 + bass * 0.22);
+            ctx.lineWidth = Math.max(1, minDim * 0.0025 * (1 - wavePhase * 0.6));
+            ctx.beginPath();
+            ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // Deterministic outward-drifting particles with soft glow
           const pCount = Math.max(0, Number(params.particleCount) || 0);
           ctx.save();
           for (let p = 0; p < pCount; p++) {
@@ -650,21 +734,21 @@
             const dist = baseR * 1.15 + cycle * minDim * 0.42;
             const px = cx + Math.cos(angle) * dist;
             const py = cy + Math.sin(angle) * dist;
-            const pr = Math.max(1.2, minDim * 0.0032 * (1 - cycle * 0.65) * (1 + bass * 0.4));
+            const pr = Math.max(1.2, minDim * 0.0034 * (1 - cycle * 0.65) * (1 + bass * 0.4));
 
             ctx.fillStyle = p % 2 === 0 ? (params.primaryColor || '#22d3ee') : (params.secondaryColor || '#e879f9');
-            ctx.globalAlpha = (1 - cycle) * 0.75;
+            ctx.globalAlpha = (1 - cycle) * 0.82;
             ctx.beginPath();
             ctx.arc(px, py, pr, 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.restore();
 
-          // Radial mirror-symmetric bars
+          // Radial mirror-symmetric bars with gradient & peak tips
           ctx.save();
           if (params.glow) {
             ctx.shadowColor = params.secondaryColor || '#e879f9';
-            ctx.shadowBlur = Math.round(minDim * 0.018);
+            ctx.shadowBlur = Math.round(minDim * 0.02);
           }
 
           for (let i = 0; i < bars; i++) {
@@ -674,13 +758,20 @@
             const barLen = Math.max(3, amp * maxBarLen);
             const angle = (i / bars) * Math.PI * 2 - Math.PI / 2 + time * 0.15;
 
-            const x1 = cx + Math.cos(angle) * (baseR + 4);
-            const y1 = cy + Math.sin(angle) * (baseR + 4);
-            const x2 = cx + Math.cos(angle) * (baseR + 4 + barLen);
-            const y2 = cy + Math.sin(angle) * (baseR + 4 + barLen);
+            const innerR = baseR + 5;
+            const outerR = innerR + barLen;
+            const x1 = cx + Math.cos(angle) * innerR;
+            const y1 = cy + Math.sin(angle) * innerR;
+            const x2 = cx + Math.cos(angle) * outerR;
+            const y2 = cy + Math.sin(angle) * outerR;
 
-            ctx.strokeStyle = amp > 0.55 ? (params.secondaryColor || '#e879f9') : (params.primaryColor || '#22d3ee');
-            ctx.lineWidth = Math.max(2, (Math.PI * 2 * baseR / bars) * 0.58);
+            const barGrad = ctx.createLinearGradient(x1, y1, x2, y2);
+            barGrad.addColorStop(0, params.primaryColor || '#22d3ee');
+            barGrad.addColorStop(0.75, params.secondaryColor || '#e879f9');
+            barGrad.addColorStop(1, '#ffffff');
+
+            ctx.strokeStyle = barGrad;
+            ctx.lineWidth = Math.max(2, (Math.PI * 2 * baseR / bars) * 0.6);
             ctx.lineCap = 'round';
             ctx.beginPath();
             ctx.moveTo(x1, y1);
@@ -688,21 +779,31 @@
             ctx.stroke();
           }
 
-          // Central bass emblem ring & core
+          // Central bass emblem ring, metallic/glassy bevel & core
+          const emblemGrad = ctx.createRadialGradient(cx - baseR * 0.25, cy - baseR * 0.25, baseR * 0.08, cx, cy, baseR);
+          emblemGrad.addColorStop(0, '#1e293b');
+          emblemGrad.addColorStop(0.75, bg);
+          emblemGrad.addColorStop(1, '#02040a');
+
           ctx.strokeStyle = params.primaryColor || '#22d3ee';
-          ctx.lineWidth = Math.max(2.5, minDim * 0.005);
+          ctx.lineWidth = Math.max(2.5, minDim * 0.0055);
           ctx.beginPath();
           ctx.arc(cx, cy, baseR, 0, Math.PI * 2);
           ctx.stroke();
 
-          ctx.fillStyle = params.bgColor || '#070913';
+          ctx.fillStyle = emblemGrad;
           ctx.beginPath();
-          ctx.arc(cx, cy, Math.max(4, baseR * 0.78), 0, Math.PI * 2);
+          ctx.arc(cx, cy, Math.max(4, baseR * 0.8), 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.fillStyle = params.secondaryColor || '#e879f9';
+          const coreR = Math.max(3, baseR * (0.22 + bass * 0.2));
+          const coreGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, coreR * 1.4);
+          coreGrad.addColorStop(0, '#ffffff');
+          coreGrad.addColorStop(0.45, params.secondaryColor || '#e879f9');
+          coreGrad.addColorStop(1, 'rgba(232, 121, 249, 0)');
+          ctx.fillStyle = coreGrad;
           ctx.beginPath();
-          ctx.arc(cx, cy, Math.max(3, baseR * (0.22 + bass * 0.18)), 0, Math.PI * 2);
+          ctx.arc(cx, cy, coreR * 1.35, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         },
@@ -798,326 +899,393 @@
           ctx.restore();
 
           // Perspective grid floor
-          ctx.fillStyle = '#070312';
-          ctx.fillRect(0, horizonY, width, height - horizonY);
-
           ctx.save();
-          ctx.strokeStyle = params.secondaryColor || '#38bdf8';
-          ctx.lineWidth = Math.max(1, width * 0.0012);
           if (params.glow) {
             ctx.shadowColor = params.secondaryColor || '#38bdf8';
-            ctx.shadowBlur = 8;
+            ctx.shadowBlur = Math.round(width * 0.012);
           }
+          ctx.strokeStyle = params.secondaryColor || '#38bdf8';
+          ctx.lineWidth = 1.25;
+          const floorH = Math.max(10, height - horizonY);
+          const scrollOffset = ((time * (Number(params.gridSpeed) || 1.2) * 0.4) % 1 + 1) % 1;
 
-          const vLines = 24;
-          for (let i = -vLines; i <= vLines; i++) {
-            const topX = width * 0.5 + (i / vLines) * width * 0.14;
-            const botX = width * 0.5 + (i / vLines) * width * 1.15;
-            ctx.beginPath();
-            ctx.moveTo(topX, horizonY);
-            ctx.lineTo(botX, height);
-            ctx.stroke();
-          }
-
-          const speed = Number(params.gridSpeed) || 1.2;
-          const scroll = (time * speed * (0.65 + bass * 0.65)) % 1;
-          const hLines = 14;
-          for (let j = 0; j < hLines; j++) {
-            const p = Math.pow((j + scroll) / hLines, 1.75);
-            const y = horizonY + p * (height - horizonY);
-            ctx.globalAlpha = Math.min(0.9, 0.15 + p * 0.75);
+          for (let g = 0; g <= 10; g++) {
+            const frac = Math.pow((g + scrollOffset) / 11, 1.75);
+            const y = horizonY + frac * floorH;
+            ctx.globalAlpha = 0.18 + frac * 0.65;
             ctx.beginPath();
             ctx.moveTo(0, y);
             ctx.lineTo(width, y);
             ctx.stroke();
           }
-          ctx.restore();
-        },
-      },
 
-      linebedRidges: {
-        id: 'linebedRidges',
-        name: '3D Spectrum Ridges (Linebed)',
-        description: 'Stacked perspective frequency ridge lines inspired by Unknown Pleasures and musicvid Linebed templates.',
-        defaults: {
-          ridgeCount: 34,
-          pointsPerRidge: 96,
-          ridgeHeight: 0.085,
-          rippleMotion: 0.7,
-          primaryColor: '#f8fafc',
-          bgColor: '#05070d',
-          glow: false,
-        },
-        controls: [
-          { key: 'ridgeCount', label: 'Ridge Lines', type: 'range', min: 12, max: 64, step: 2 },
-          { key: 'pointsPerRidge', label: 'Detail Resolution', type: 'range', min: 32, max: 160, step: 8 },
-          { key: 'ridgeHeight', label: 'Peak Amplitude', type: 'range', min: 0.02, max: 0.18, step: 0.005 },
-          { key: 'rippleMotion', label: 'Depth Ripple', type: 'range', min: 0, max: 1.5, step: 0.05 },
-          { key: 'primaryColor', label: 'Ridge Line Color', type: 'color' },
-          { key: 'bgColor', label: 'Background', type: 'color' },
-          { key: 'glow', label: 'Line Glow', type: 'checkbox' },
-        ],
-        render(ctx, width, height, { freq }, params, time = 0) {
-          const bg = params.bgColor || '#05070d';
-          ctx.fillStyle = bg;
-          ctx.fillRect(0, 0, width, height);
-
-          const ridges = Math.max(6, Number(params.ridgeCount) || 34);
-          const pts = Math.max(16, Number(params.pointsPerRidge) || 96);
-          const ampScale = height * (Number(params.ridgeHeight) || 0.085);
-          const ripple = Number(params.rippleMotion) ?? 0.7;
-          const len = freq && freq.length ? freq.length : 512;
-
-          const topY = height * 0.2;
-          const botY = height * 0.84;
-
-          ctx.save();
-          if (params.glow) {
-            ctx.shadowColor = params.primaryColor || '#f8fafc';
-            ctx.shadowBlur = Math.max(4, Math.round(width * 0.006));
-          }
-
-          for (let r = 0; r < ridges; r++) {
-            const depthFrac = ridges === 1 ? 0.5 : r / (ridges - 1);
-            const baseY = topY + depthFrac * (botY - topY);
-            const spanScale = 0.72 + depthFrac * 0.24;
-            const halfSpan = (width * spanScale) * 0.5;
-            const cx = width * 0.5;
-
-            // Occlude background lines with solid background fill so ridges overlap like 3D terrain
-            ctx.fillStyle = bg;
-            ctx.strokeStyle = params.primaryColor || '#f8fafc';
-            ctx.lineWidth = Math.max(1.1, (width / 1920) * (1.2 + depthFrac * 0.8));
-
+          const vLines = 18;
+          ctx.globalAlpha = 0.55;
+          for (let v = -vLines; v <= vLines; v++) {
+            const topX = width * 0.5 + (v / vLines) * width * 0.14;
+            const botX = width * 0.5 + (v / vLines) * width * 0.95;
             ctx.beginPath();
-            for (let i = 0; i <= pts; i++) {
-              const u = i / pts; // 0..1 across ridge
-              const centered = (u - 0.5) * 2; // -1..1
-              const bell = Math.exp(-3.2 * centered * centered); // strongest in center like Unknown Pleasures
-              const binIdx = Math.min(len - 1, Math.floor((1 - Math.abs(centered)) * (len * 0.65)));
-              const freqVal = freq && freq.length ? freq[binIdx] / 255 : 0.1;
-              const travel = 0.65 + 0.35 * Math.sin(u * 12 - depthFrac * 5 + time * 2.5 * ripple);
-
-              const h = freqVal * bell * ampScale * travel * (0.45 + depthFrac * 0.75);
-              const x = cx + centered * halfSpan;
-              const y = baseY - h;
-
-              if (i === 0) ctx.moveTo(x, y);
-              else ctx.lineTo(x, y);
-            }
-
-            // Close path down to baseline so fill hides lines behind this ridge
-            ctx.lineTo(cx + halfSpan, baseY + ampScale * 1.2);
-            ctx.lineTo(cx - halfSpan, baseY + ampScale * 1.2);
-            ctx.closePath();
-            ctx.fill();
-
-            // Stroke only the top ridge contour
-            ctx.beginPath();
-            for (let i = 0; i <= pts; i++) {
-              const u = i / pts;
-              const centered = (u - 0.5) * 2;
-              const bell = Math.exp(-3.2 * centered * centered);
-              const binIdx = Math.min(len - 1, Math.floor((1 - Math.abs(centered)) * (len * 0.65)));
-              const freqVal = freq && freq.length ? freq[binIdx] / 255 : 0.1;
-              const travel = 0.65 + 0.35 * Math.sin(u * 12 - depthFrac * 5 + time * 2.5 * ripple);
-
-              const h = freqVal * bell * ampScale * travel * (0.45 + depthFrac * 0.75);
-              const x = cx + centered * halfSpan;
-              const y = baseY - h;
-
-              if (i === 0) ctx.moveTo(x, y);
-              else ctx.lineTo(x, y);
-            }
+            ctx.moveTo(topX, horizonY);
+            ctx.lineTo(botX, height);
             ctx.stroke();
           }
           ctx.restore();
         },
       },
 
-      warpTunnel: {
-        id: 'warpTunnel',
-        name: 'Warp Tunnel & Starfield',
-        description: 'Hyperspace starfield streaks and geometric tunnel frames that surge forward on bass hits.',
+      midniteCityLed: {
+        id: 'midniteCityLed',
+        name: 'Midnite City LED Matrix',
+        description: 'High-contrast midnight skyline LED matrix with reactive columns, glowing windows, and horizon reflection.',
         defaults: {
-          starCount: 140,
-          warpSpeed: 1.0,
-          streakLength: 1.0,
-          tunnelTwist: 0.25,
+          columns: 56,
+          rows: 28,
+          sensitivity: 1.0,
           primaryColor: '#38bdf8',
-          secondaryColor: '#c084fc',
-          bgColor: '#03050c',
+          secondaryColor: '#f472b6',
+          bgColor: '#03060f',
           glow: true,
         },
         controls: [
-          { key: 'starCount', label: 'Star Count', type: 'range', min: 40, max: 260, step: 10 },
-          { key: 'warpSpeed', label: 'Warp Speed', type: 'range', min: 0.3, max: 2.5, step: 0.1 },
-          { key: 'streakLength', label: 'Star Streak Length', type: 'range', min: 0.3, max: 2.5, step: 0.1 },
-          { key: 'tunnelTwist', label: 'Tunnel Twist', type: 'range', min: -1.0, max: 1.0, step: 0.05 },
-          { key: 'primaryColor', label: 'Star / Ring Color', type: 'color' },
-          { key: 'secondaryColor', label: 'Accent Ring Color', type: 'color' },
-          { key: 'bgColor', label: 'Deep Space', type: 'color' },
-          { key: 'glow', label: 'Warp Glow', type: 'checkbox' },
+          { key: 'columns', label: 'LED Columns', type: 'range', min: 20, max: 96, step: 2 },
+          { key: 'rows', label: 'LED Rows', type: 'range', min: 10, max: 44, step: 1 },
+          { key: 'sensitivity', label: 'Sensitivity', type: 'range', min: 0.4, max: 2.0, step: 0.1 },
+          { key: 'primaryColor', label: 'Skyline Glow', type: 'color' },
+          { key: 'secondaryColor', label: 'Peak Accent', type: 'color' },
+          { key: 'bgColor', label: 'Night Sky', type: 'color' },
+          { key: 'glow', label: 'LED Bloom', type: 'checkbox' },
         ],
         render(ctx, width, height, { freq }, params, time = 0) {
-          ctx.fillStyle = params.bgColor || '#03050c';
+          const bg = params.bgColor || '#03060f';
+          const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+          skyGrad.addColorStop(0, '#02040a');
+          skyGrad.addColorStop(0.55, bg);
+          skyGrad.addColorStop(1, '#081124');
+          ctx.fillStyle = skyGrad;
           ctx.fillRect(0, 0, width, height);
 
-          const cx = width * 0.5;
-          const cy = height * 0.5;
-          const maxR = Math.hypot(cx, cy);
+          const cols = Math.max(12, Number(params.columns) || 56);
+          const rows = Math.max(6, Number(params.rows) || 28);
+          const sens = Number(params.sensitivity) || 1.0;
           const len = freq && freq.length ? freq.length : 512;
+          const usableBins = Math.max(1, Math.floor(len * 0.72));
 
-          let bassSum = 0;
-          for (let i = 1; i < Math.min(16, len); i++) bassSum += freq[i] / 255;
-          const bass = bassSum / 15;
+          const padX = Math.round(width * 0.05);
+          const topPad = Math.round(height * 0.14);
+          const botPad = Math.round(height * 0.12);
+          const gridW = Math.max(20, width - padX * 2);
+          const gridH = Math.max(20, height - topPad - botPad);
+          const cellW = gridW / cols;
+          const cellH = gridH / rows;
+          const ledR = Math.max(1.2, Math.min(cellW, cellH) * 0.34);
 
-          const speed = (Number(params.warpSpeed) || 1.0) * (0.6 + bass * 1.4);
-          const streakMult = Number(params.streakLength) || 1.0;
-          const twist = Number(params.tunnelTwist) ?? 0.25;
-
-          // Perspective tunnel octagons/rings
-          const rings = 10;
           ctx.save();
           if (params.glow) {
             ctx.shadowColor = params.primaryColor || '#38bdf8';
-            ctx.shadowBlur = 10;
+            ctx.shadowBlur = Math.round(Math.min(width, height) * 0.012);
           }
-          for (let r = 0; r < rings; r++) {
-            const z = ((r / rings + time * speed * 0.35) % 1);
-            const radius = Math.max(6, Math.pow(z, 1.6) * maxR * 0.85);
-            const sides = 6;
-            const rot = time * twist + z * 0.8;
 
-            ctx.strokeStyle = r % 2 === 0 ? (params.primaryColor || '#38bdf8') : (params.secondaryColor || '#c084fc');
-            ctx.globalAlpha = Math.min(0.85, z * 0.9);
-            ctx.lineWidth = Math.max(1, z * 3.5);
+          for (let c = 0; c < cols; c++) {
+            const colFrac = cols === 1 ? 0.5 : c / (cols - 1);
+            const binIdx = Math.min(usableBins - 1, Math.floor(colFrac * usableBins));
+            const amp = freq && freq.length ? freq[binIdx] / 255 : 0.12;
 
-            ctx.beginPath();
-            for (let s = 0; s <= sides; s++) {
-              const a = rot + (s / sides) * Math.PI * 2;
-              const px = cx + Math.cos(a) * radius;
-              const py = cy + Math.sin(a) * radius;
-              if (s === 0) ctx.moveTo(px, py);
-              else ctx.lineTo(px, py);
+            // Deterministic city tower silhouette per column
+            const towerHash = ((c * 73 + 29) % 101) / 101;
+            const baseTowerFrac = 0.22 + towerHash * 0.52;
+            const activeFrac = Math.min(1, baseTowerFrac + amp * 0.42 * sens);
+            const activeRows = Math.max(1, Math.round(activeFrac * rows));
+            const x = padX + (c + 0.5) * cellW;
+
+            for (let r = 0; r < activeRows; r++) {
+              const rowFromBottom = r / Math.max(1, rows - 1);
+              const y = topPad + gridH - (r + 0.5) * cellH;
+              const isCrown = r >= activeRows - 2;
+              const windowTwinkle = ((c * 19 + r * 37 + Math.floor(time * 4)) % 11) === 0;
+
+              ctx.fillStyle = isCrown
+                ? (params.secondaryColor || '#f472b6')
+                : windowTwinkle
+                  ? '#f8fafc'
+                  : (params.primaryColor || '#38bdf8');
+              ctx.globalAlpha = Math.max(0.22, Math.min(0.96, 0.38 + rowFromBottom * 0.5 + amp * 0.25));
+              ctx.beginPath();
+              ctx.arc(x, y, ledR, 0, Math.PI * 2);
+              ctx.fill();
             }
-            ctx.stroke();
-          }
-
-          // Hyperspace star streaks
-          const stars = Math.max(20, Number(params.starCount) || 140);
-          for (let i = 0; i < stars; i++) {
-            const h1 = ((i * 97 + 29) % 997) / 997;
-            const h2 = ((i * 193 + 53) % 991) / 991;
-            const angle = h1 * Math.PI * 2;
-            const progress = ((h2 + time * speed * 0.55) % 1);
-            const distNow = Math.pow(progress, 1.8) * maxR;
-            const tailSpan = (0.04 + progress * 0.14 * (0.5 + bass)) * streakMult;
-            const distTail = Math.max(0, distNow - maxR * tailSpan);
-
-            const x1 = cx + Math.cos(angle) * distTail;
-            const y1 = cy + Math.sin(angle) * distTail;
-            const x2 = cx + Math.cos(angle) * distNow;
-            const y2 = cy + Math.sin(angle) * distNow;
-
-            ctx.strokeStyle = i % 5 === 0 ? (params.secondaryColor || '#c084fc') : (params.primaryColor || '#38bdf8');
-            ctx.globalAlpha = Math.min(1, 0.2 + progress * 0.8);
-            ctx.lineWidth = Math.max(1, progress * 3.2);
-            ctx.beginPath();
-            ctx.moveTo(x1, y1);
-            ctx.lineTo(x2, y2);
-            ctx.stroke();
           }
           ctx.restore();
         },
       },
+    };
 
-      polartoneHarmonic: {
-        id: 'polartoneHarmonic',
-        name: 'Polartone Harmonic Ribbon',
-        description: 'Hypnotic geometric spirograph & harmonic polar loops that weave and bloom with frequency energy.',
-        defaults: {
-          petals: 6,
-          ribbonLayers: 5,
-          morphAmount: 0.32,
-          spinRate: 0.35,
-          lineThickness: 1.0,
-          bassExpand: 1.0,
-          primaryColor: '#34d399',
-          secondaryColor: '#818cf8',
-          bgColor: '#050811',
-          glow: true,
+    VISUALISERS.scrollingSilhouetteMatrix = {
+      id: 'scrollingSilhouetteMatrix',
+      name: 'Scrolling Silhouette Dot Matrix',
+      description: 'Right-to-left drifting pastel dot matrix that forms City Skyline, Falling Leaves, or Mountain Ridge silhouettes reacting to your music.',
+      defaults: {
+        sceneMode: 'city',
+        cols: 76,
+        rows: 26,
+        scrollSpeed: 0.55,
+        pastelShiftSpeed: 0.25,
+        sensitivity: 1.0,
+        showHeader: true,
+        trackTitle: 'TRACK TITLE',
+        artistName: 'ARTIST NAME',
+        bgColor: '#040508',
+        glow: false,
+      },
+      controls: [
+        {
+          key: 'sceneMode',
+          label: 'Silhouette Scene',
+          type: 'select',
+          options: [
+            { value: 'city', label: 'City Skyline' },
+            { value: 'leaves', label: 'Falling Leaves' },
+            { value: 'mountains', label: 'Mountain Ridge' },
+            { value: 'photo', label: 'Photo Dot Silhouette' },
+          ],
         },
-        controls: [
-          { key: 'petals', label: 'Harmonic Lobes', type: 'range', min: 2, max: 14, step: 1 },
-          { key: 'ribbonLayers', label: 'Echo Layers', type: 'range', min: 1, max: 10, step: 1 },
-          { key: 'morphAmount', label: 'Audio Warp', type: 'range', min: 0.08, max: 0.65, step: 0.02 },
-          { key: 'spinRate', label: 'Rotation Speed', type: 'range', min: -1.5, max: 1.5, step: 0.05 },
-          { key: 'lineThickness', label: 'Ribbon Thickness', type: 'range', min: 0.4, max: 2.5, step: 0.1 },
-          { key: 'bassExpand', label: 'Bass Expansion', type: 'range', min: 0.2, max: 2.2, step: 0.1 },
-          { key: 'primaryColor', label: 'Inner Ribbon Color', type: 'color' },
-          { key: 'secondaryColor', label: 'Outer Ribbon Color', type: 'color' },
-          { key: 'bgColor', label: 'Background', type: 'color' },
-          { key: 'glow', label: 'Neon Bloom', type: 'checkbox' },
-        ],
-        render(ctx, width, height, { freq }, params, time = 0) {
-          ctx.fillStyle = params.bgColor || '#050811';
-          ctx.fillRect(0, 0, width, height);
+        { key: 'cols', label: 'Dot Columns', type: 'range', min: 24, max: 120, step: 2 },
+        { key: 'rows', label: 'Dot Rows', type: 'range', min: 8, max: 40, step: 1 },
+        { key: 'scrollSpeed', label: 'Drift Speed (R → L)', type: 'range', min: 0.05, max: 2.0, step: 0.05 },
+        { key: 'pastelShiftSpeed', label: 'Pastel Hue Shift', type: 'range', min: 0, max: 1.5, step: 0.05 },
+        { key: 'sensitivity', label: 'Audio Reactivity', type: 'range', min: 0.4, max: 2.2, step: 0.1 },
+        { key: 'showHeader', label: 'Show Title / Artist', type: 'checkbox' },
+        { key: 'bgColor', label: 'Background', type: 'color' },
+        { key: 'glow', label: 'Soft Dot Glow', type: 'checkbox' },
+      ],
+      render(ctx, width, height, { freq }, params, time = 0) {
+        const bg = params.bgColor || '#040508';
+        const cols = Math.max(12, Number(params.cols) || 76);
+        const rows = Math.max(4, Number(params.rows) || 26);
+        const scrollSpeed = Number(params.scrollSpeed) ?? 0.55;
+        const pastelSpeed = Number(params.pastelShiftSpeed) ?? 0.25;
+        const sens = Number(params.sensitivity) || 1.0;
+        const mode = params.sceneMode || 'city';
+        const len = freq && freq.length ? freq.length : 512;
+        const usableBins = Math.max(1, Math.floor(len * 0.72));
 
-          const cx = width * 0.5;
-          const cy = height * 0.5;
-          const minDim = Math.min(width, height);
-          const len = freq && freq.length ? freq.length : 512;
+        // Lazily load a free-to-use Unsplash photo and sample its luminance into a grid
+        if (mode === 'photo' && !state.photoSilhouette.data && !state.photoSilhouette.loading) {
+          state.photoSilhouette.loading = true;
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            try {
+              const sW = 160;
+              const sH = 90;
+              const pCanvas = document.createElement('canvas');
+              pCanvas.width = sW;
+              pCanvas.height = sH;
+              const pCtx = pCanvas.getContext('2d');
+              pCtx.drawImage(img, 0, 0, sW, sH);
+              const px = pCtx.getImageData(0, 0, sW, sH).data;
+              const lum = new Float32Array(sW * sH);
+              for (let i = 0; i < sW * sH; i++) {
+                const r = px[i * 4];
+                const g = px[i * 4 + 1];
+                const b = px[i * 4 + 2];
+                // Boost contrast so subjects read clearly as dot silhouettes
+                const rawL = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+                lum[i] = Math.pow(Math.min(1, Math.max(0, (rawL - 0.15) / 0.72)), 1.25);
+              }
+              state.photoSilhouette.data = lum;
+              state.photoSilhouette.width = sW;
+              state.photoSilhouette.height = sH;
+            } catch (_) {
+              state.photoSilhouette.failed = true;
+            } finally {
+              state.photoSilhouette.loading = false;
+            }
+          };
+          img.onerror = () => {
+            state.photoSilhouette.loading = false;
+            state.photoSilhouette.failed = true;
+          };
+          img.src = 'https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?auto=format&fit=crop&w=1200&q=80';
+        }
 
-          let bassSum = 0;
-          for (let i = 1; i < Math.min(16, len); i++) bassSum += freq[i] / 255;
-          const bass = bassSum / 15;
+        // Smoothly rotating base pastel hue over time
+        const baseHue = (time * pastelSpeed * 32) % 360;
 
-          const lobes = Math.max(2, Number(params.petals) || 6);
-          const layers = Math.max(1, Number(params.ribbonLayers) || 5);
-          const morph = Number(params.morphAmount) || 0.32;
-          const spin = Number(params.spinRate) ?? 0.35;
-          const thickMult = Number(params.lineThickness) || 1.0;
-          const expandMult = Number(params.bassExpand) || 1.0;
-          const segments = 240;
+        // Atmospheric radial backdrop tinted subtly by the active pastel hue
+        const bgGrad = ctx.createRadialGradient(
+          width * 0.5,
+          height * 0.55,
+          Math.min(width, height) * 0.05,
+          width * 0.5,
+          height * 0.5,
+          Math.max(width, height) * 0.72
+        );
+        bgGrad.addColorStop(0, `hsla(${baseHue.toFixed(1)}, 48%, 12%, 0.45)`);
+        bgGrad.addColorStop(0.58, bg);
+        bgGrad.addColorStop(1, '#020205');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        let bassSum = 0;
+        for (let i = 1; i < Math.min(18, len); i++) bassSum += freq[i] / 255;
+        const bass = Math.min(1.4, (bassSum / 17) * sens);
+
+        const padX = Math.round(width * 0.06);
+        const topPad = Math.round(height * 0.24);
+        const botPad = Math.round(height * 0.14);
+        const fieldW = Math.max(20, width - padX * 2);
+        const fieldH = Math.max(20, height - topPad - botPad);
+        const minDim = Math.min(width, height);
+
+        if (params.showHeader !== false) {
+          const titleSize = Math.max(14, Math.round(minDim * 0.022));
+          const artistSize = Math.max(10, Math.round(minDim * 0.012));
+          const headerX = padX;
+          const headerY = Math.round(height * 0.14);
 
           ctx.save();
-          if (params.glow) {
-            ctx.shadowColor = params.primaryColor || '#34d399';
-            ctx.shadowBlur = Math.round(minDim * 0.022);
-          }
+          ctx.shadowColor = `hsla(${baseHue.toFixed(1)}, 90%, 76%, 0.35)`;
+          ctx.shadowBlur = 12;
+          ctx.fillStyle = `hsla(${baseHue.toFixed(1)}, 88%, 88%, 0.96)`;
+          ctx.font = `600 ${titleSize}px Inter, system-ui, sans-serif`;
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(String(params.trackTitle || 'TRACK TITLE').toUpperCase(), headerX, headerY);
 
-          for (let layer = 0; layer < layers; layer++) {
-            const layerFrac = layers === 1 ? 0 : layer / (layers - 1);
-            const baseR = minDim * (0.18 + layerFrac * 0.14 + bass * 0.04 * expandMult);
-            const phase = time * spin * (layer % 2 === 0 ? 1 : -0.75) + layerFrac * 0.9;
-
-            ctx.strokeStyle = layerFrac > 0.5 ? (params.secondaryColor || '#818cf8') : (params.primaryColor || '#34d399');
-            ctx.globalAlpha = 0.88 - layerFrac * 0.45;
-            ctx.lineWidth = Math.max(1.2, minDim * (0.0045 - layerFrac * 0.0018) * thickMult);
-
-            ctx.beginPath();
-            for (let i = 0; i <= segments; i++) {
-              const theta = (i / segments) * Math.PI * 2;
-              const binIdx = Math.min(len - 1, Math.floor((Math.abs(Math.sin(theta * 2)) * 0.55 + layerFrac * 0.15) * len));
-              const amp = freq && freq.length ? freq[binIdx] / 255 : 0.1;
-
-              const harmonic =
-                Math.sin(theta * lobes + phase) * 0.6 +
-                Math.cos(theta * (lobes + 2) - phase * 1.4) * 0.4;
-
-              const r = baseR * (1 + harmonic * morph * (0.35 + amp * 1.15));
-              const x = cx + Math.cos(theta) * r;
-              const y = cy + Math.sin(theta) * r;
-
-              if (i === 0) ctx.moveTo(x, y);
-              else ctx.lineTo(x, y);
-            }
-            ctx.closePath();
-            ctx.stroke();
-          }
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = `hsla(${((baseHue + 45) % 360).toFixed(1)}, 78%, 80%, 0.84)`;
+          ctx.font = `500 ${artistSize}px Inter, system-ui, sans-serif`;
+          ctx.letterSpacing = '0.18em';
+          ctx.textBaseline = 'top';
+          ctx.fillText(String(params.artistName || 'ARTIST NAME').toUpperCase(), headerX, headerY + Math.round(titleSize * 0.24));
           ctx.restore();
-        },
+        }
+
+        // Positive drift phase moves silhouette & wave patterns right-to-left
+        const driftPhase = time * scrollSpeed * 0.35;
+        const uniformRadius = Math.max(1.15, Math.min(fieldW / cols, fieldH / rows) * 0.15);
+
+        const leaves = [];
+        if (mode === 'leaves') {
+          const leafTotal = 26;
+          for (let k = 0; k < leafTotal; k++) {
+            const s1 = ((k * 97 + 29) % 997) / 997;
+            const s2 = ((k * 173 + 53) % 991) / 991;
+            const fallProgress = ((time * scrollSpeed * (0.14 + s2 * 0.14) + s1) % 1 + 1) % 1;
+            const lx = (((s1 - driftPhase * 0.65) % 1) + 1) % 1;
+            const ly = fallProgress;
+            leaves.push({
+              lx,
+              ly,
+              radius: 0.048 + s2 * 0.048,
+              tilt: Math.cos(time * 2 + k) * 0.65,
+            });
+          }
+        }
+
+        ctx.save();
+        if (params.glow) {
+          ctx.shadowColor = `hsl(${baseHue.toFixed(1)}, 85%, 78%)`;
+          ctx.shadowBlur = Math.max(4, Math.round(minDim * 0.007));
+        }
+
+        for (let r = 0; r < rows; r++) {
+          const rowFrac = rows === 1 ? 0.5 : r / (rows - 1);
+          const y = topPad + rowFrac * fieldH;
+          const vFade = 1 - Math.pow(Math.abs(rowFrac - 0.5) * 2, 2.5) * 0.2;
+
+          for (let c = 0; c < cols; c++) {
+            const colFrac = cols === 1 ? 0.5 : c / (cols - 1);
+            const x = padX + colFrac * fieldW;
+            const hFade = 1 - Math.pow(Math.abs(colFrac - 0.5) * 2, 2.3) * 0.22;
+
+            const binIdx = Math.min(usableBins - 1, Math.floor(colFrac * usableBins));
+            const amp = freq && freq.length ? freq[binIdx] / 255 : 0.15;
+            const audioLift = amp * 0.22 * sens;
+
+            let silhouetteStrength = 0.08;
+
+            if (mode === 'city') {
+              const scrolledCol = colFrac + driftPhase;
+              const bSlot = Math.floor(scrolledCol * 18);
+              const bHash = ((bSlot * 67 + 13) % 101) / 101;
+              const isSpire = bSlot % 5 === 2 && (Math.floor(scrolledCol * cols) % 4 === 1);
+              const baseBuildingH = 0.16 + bHash * 0.5 + (isSpire ? 0.16 : 0);
+              const skylineTop = 1 - Math.min(0.92, baseBuildingH + audioLift * 0.55);
+              if (rowFrac >= skylineTop) {
+                const winX = (c % 3) === 1;
+                const winY = (r % 3) === 1;
+                const litWindow = winX && winY && (((bSlot + r + c) % 5) === 0);
+                // Rooftop rim highlight + lit interior windows
+                const isRoof = rowFrac < skylineTop + 0.045;
+                silhouetteStrength = litWindow ? 1.0 : (isRoof ? 0.92 : 0.76);
+              }
+            } else if (mode === 'mountains') {
+              const ridge1 = 0.42 - 0.22 * Math.abs(Math.sin((colFrac + driftPhase * 1.4) * Math.PI * 3.5));
+              const ridge2 = 0.62 - 0.18 * Math.cos((colFrac * 2.2 + driftPhase * 0.95) * Math.PI * 3);
+              const peakLine = Math.min(ridge1, ridge2) - audioLift * 0.45;
+              if (rowFrac >= peakLine) {
+                silhouetteStrength = rowFrac < peakLine + 0.085 ? 0.98 : 0.68;
+              }
+            } else if (mode === 'photo') {
+              const pData = state.photoSilhouette.data;
+              const pW = state.photoSilhouette.width;
+              const pH = state.photoSilhouette.height;
+              if (pData && pW > 0 && pH > 0) {
+                // Keep photo structure legible while applying a subtle audio-reactive wave ripple
+                const rippleX = Math.sin(rowFrac * Math.PI * 3 + time * 1.6) * 0.008 * amp * sens;
+                const rippleY = Math.cos((colFrac + driftPhase) * Math.PI * 4 - time * 1.9) * 0.018 * bass * sens;
+                const scrolledU = (((colFrac + driftPhase + rippleX) % 1) + 1) % 1;
+                const warpedRowFrac = Math.min(0.999, Math.max(0, rowFrac + rippleY));
+                const pxCol = Math.min(pW - 1, Math.floor(scrolledU * pW));
+                const pxRow = Math.min(pH - 1, Math.floor(warpedRowFrac * pH));
+                const lumVal = pData[pxRow * pW + pxCol];
+
+                const pulseWave = 0.85 + 0.15 * Math.sin(time * 2.4 + colFrac * 6.0 + rowFrac * 4.0);
+                silhouetteStrength = Math.min(1.0, Math.max(0.05, lumVal * (0.75 + amp * 0.55 * sens) * pulseWave));
+              } else {
+                // Smooth fallback wave while photo loads or if network blocks external image
+                const fallbackWave = 0.5 + 0.5 * Math.sin((colFrac + driftPhase) * Math.PI * 4 + rowFrac * 5);
+                silhouetteStrength = 0.14 + fallbackWave * (0.45 + amp * 0.45 * sens);
+              }
+            } else {
+              let leafHit = 0;
+              for (let k = 0; k < leaves.length; k++) {
+                const lf = leaves[k];
+                const dx = (colFrac - lf.lx) * 1.35;
+                const dy = (rowFrac - lf.ly) * 1.15;
+                const rx = dx * Math.cos(lf.tilt) - dy * Math.sin(lf.tilt);
+                const ry = dx * Math.sin(lf.tilt) + dy * Math.cos(lf.tilt);
+                const dist = Math.hypot(rx / (lf.radius * 1.35), ry / (lf.radius * 0.72));
+                if (dist <= 1) {
+                  leafHit = Math.max(leafHit, 1 - dist * 0.42);
+                }
+              }
+              const breezeWave = 0.85 + 0.12 * Math.sin(colFrac * Math.PI * 4 + driftPhase * 14 + rowFrac * 6);
+              silhouetteStrength = Math.max(0.08, leafHit * breezeWave * (0.75 + bass * 0.35));
+            }
+
+            const energy = Math.min(1, silhouetteStrength * (0.65 + amp * 0.45 * sens)) * vFade * hFade;
+            const dotHue = (baseHue + colFrac * 85 + rowFrac * 30 + silhouetteStrength * 45) % 360;
+            const saturation = 76 + Math.round(energy * 18);
+            const lightness = 76 + Math.round(energy * 16);
+
+            // Soft pastel halo behind bright silhouette points without altering dot radius
+            if (energy > 0.6) {
+              ctx.fillStyle = `hsla(${dotHue.toFixed(1)}, ${saturation}%, ${lightness}%, ${(energy * 0.24).toFixed(3)})`;
+              ctx.beginPath();
+              ctx.arc(x, y, uniformRadius * 2.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            ctx.fillStyle = `hsl(${dotHue.toFixed(1)}, ${saturation}%, ${lightness}%)`;
+            ctx.globalAlpha = Math.max(0.06, Math.min(0.97, 0.07 + energy * 0.9));
+            ctx.beginPath();
+            ctx.arc(x, y, uniformRadius, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        ctx.restore();
       },
     };
 
@@ -1127,6 +1295,19 @@
     const state = {
       activeVisualiserId: 'classicBars',
       paramsByVisualiser: {},
+      photoSilhouette: {
+        data: null,
+        width: 0,
+        height: 0,
+        loading: false,
+        failed: false,
+      },
+      stageMotion: {
+        slowDrift: true,
+        vignette: true,
+        autoCycleSec: 0,
+        lastSwitchTime: 0,
+      },
       playlist: [], // { id, name, file, url, isDemo }
       currentTrackIndex: -1,
       isPlaying: false,
@@ -1170,6 +1351,10 @@
       visualiserDescription: document.getElementById('visualiser-description'),
       dynamicControls: document.getElementById('dynamic-controls'),
       resetParamsBtn: document.getElementById('reset-params-btn'),
+      stageDriftToggle: document.getElementById('stage-drift-toggle'),
+      stageVignetteToggle: document.getElementById('stage-vignette-toggle'),
+      stageAutoCycleSelect: document.getElementById('stage-auto-cycle-select'),
+      stageAutoCycleLabel: document.getElementById('stage-auto-cycle-label'),
       exportModal: document.getElementById('export-modal'),
       openExportModalBtn: document.getElementById('open-export-modal-btn'),
       closeExportModalBtn: document.getElementById('close-export-modal-btn'),
@@ -1256,6 +1441,26 @@
           });
 
           wrapper.append(label, input);
+        } else if (ctrl.type === 'select') {
+          wrapper.className = 'space-y-1';
+          const label = document.createElement('label');
+          label.className = 'block text-xs font-medium text-slate-300';
+          label.textContent = ctrl.label;
+
+          const select = document.createElement('select');
+          select.className = 'w-full rounded-xl bg-slate-800 border border-slate-700 text-xs text-slate-200 px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500';
+          for (const optDef of ctrl.options || []) {
+            const opt = document.createElement('option');
+            opt.value = String(optDef.value);
+            opt.textContent = optDef.label;
+            if (String(currentVal) === String(optDef.value)) opt.selected = true;
+            select.appendChild(opt);
+          }
+          select.addEventListener('change', () => {
+            params[ctrl.key] = select.value;
+          });
+
+          wrapper.append(label, select);
         } else {
           wrapper.className = 'space-y-1';
           const topRow = document.createElement('div');
@@ -1510,6 +1715,58 @@
     // =========================================================================
     // 5. LIVE CANVAS RENDER LOOP
     // =========================================================================
+    function applyStagePostProcessing(ctx, width, height, timeSec) {
+      const { slowDrift, vignette } = state.stageMotion;
+
+      if (slowDrift) {
+        // Gentle long-form camera pan/zoom without drawing a canvas onto itself
+        const zoom = 1.025 + 0.025 * Math.sin(timeSec * 0.09);
+        const panX = Math.sin(timeSec * 0.13) * width * 0.014;
+        const panY = Math.cos(timeSec * 0.11) * height * 0.014;
+
+        const snapCanvas = document.createElement('canvas');
+        snapCanvas.width = width;
+        snapCanvas.height = height;
+        const snapCtx = snapCanvas.getContext('2d');
+        snapCtx.drawImage(ctx.canvas, 0, 0);
+
+        ctx.save();
+        ctx.fillStyle = '#040508';
+        ctx.fillRect(0, 0, width, height);
+        ctx.translate(width * 0.5 + panX, height * 0.5 + panY);
+        ctx.scale(zoom, zoom);
+        ctx.drawImage(snapCanvas, -width * 0.5, -height * 0.5, width, height);
+        ctx.restore();
+      }
+
+      if (vignette) {
+        const outerR = Math.hypot(width, height) * 0.55;
+        const grad = ctx.createRadialGradient(width * 0.5, height * 0.5, outerR * 0.42, width * 0.5, height * 0.5, outerR);
+        grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0.52)');
+        ctx.save();
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, width, height);
+        ctx.restore();
+      }
+    }
+
+    function maybeAutoSwitchVisualiser(timeSec) {
+      const interval = Number(state.stageMotion.autoCycleSec) || 0;
+      if (interval <= 0 || state.isRenderingOffline) return;
+
+      if (timeSec - state.stageMotion.lastSwitchTime >= interval) {
+        state.stageMotion.lastSwitchTime = timeSec;
+        const ids = Object.keys(VISUALISERS);
+        if (ids.length > 1) {
+          const nextIdx = (ids.indexOf(state.activeVisualiserId) + 1) % ids.length;
+          state.activeVisualiserId = ids[nextIdx];
+          dom.visualiserSelect.value = state.activeVisualiserId;
+          renderDynamicControls();
+        }
+      }
+    }
+
     function syncMainCanvasSize() {
       const rect = dom.canvas.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1543,7 +1800,10 @@
 
       const vis = getActiveVisualiser();
       const params = getActiveParams();
-      vis.render(ctx, w, h, { freq: state.freqData, wave: state.waveData }, params, nowMs / 1000);
+      const timeSec = nowMs / 1000;
+      maybeAutoSwitchVisualiser(timeSec);
+      vis.render(ctx, w, h, { freq: state.freqData, wave: state.waveData }, params, timeSec);
+      applyStagePostProcessing(ctx, w, h, timeSec);
 
       state.rafId = requestAnimationFrame(drawLiveFrame);
     }
@@ -1913,6 +2173,7 @@
           const spectrum = computeSpectrumAndWave(mono, sampleRate, timeSec, smoothedFreq, 1024, 512, 0.82);
           smoothedFreq = spectrum.freq;
           vis.render(offCtx, width, height, spectrum, params, timeSec);
+          applyStagePostProcessing(offCtx, width, height, timeSec);
 
           const vFrame = new VideoFrame(offscreenCanvas, {
             timestamp: frame * frameDurationUs,
@@ -2062,6 +2323,21 @@
       renderDynamicControls();
     });
 
+    dom.stageDriftToggle.addEventListener('change', () => {
+      state.stageMotion.slowDrift = dom.stageDriftToggle.checked;
+    });
+
+    dom.stageVignetteToggle.addEventListener('change', () => {
+      state.stageMotion.vignette = dom.stageVignetteToggle.checked;
+    });
+
+    dom.stageAutoCycleSelect.addEventListener('change', () => {
+      const sec = Number(dom.stageAutoCycleSelect.value) || 0;
+      state.stageMotion.autoCycleSec = sec;
+      state.stageMotion.lastSwitchTime = performance.now() / 1000;
+      dom.stageAutoCycleLabel.textContent = sec > 0 ? `${sec}s` : 'Off';
+    });
+
     dom.fileInput.addEventListener('change', (e) => {
       addFilesToPlaylist(e.target.files, true);
       e.target.value = '';
@@ -2184,6 +2460,11 @@
     window.addEventListener('resize', syncMainCanvasSize);
 
     // Boot
+    for (const [id, vis] of Object.entries(VISUALISERS)) {
+      if (!state.paramsByVisualiser[id]) {
+        state.paramsByVisualiser[id] = { ...vis.defaults };
+      }
+    }
     populateVisualiserDropdown();
     renderDynamicControls();
     syncMainCanvasSize();
