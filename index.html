@@ -324,6 +324,122 @@
         },
       },
 
+      midniteCity: {
+        id: 'midniteCity',
+        name: 'Midnite City LED Matrix',
+        description: 'Segmented neon LED skyline matrix with dim unlit grid cells and glowing magenta-to-violet spectrum columns.',
+        defaults: {
+          columns: 44,
+          rows: 26,
+          colGap: 6,
+          rowGap: 4,
+          sensitivity: 1.0,
+          bottomOffset: 0.14,
+          bottomColor: '#f43f8e',
+          topColor: '#9333ea',
+          bgLeftColor: '#05070e',
+          bgRightColor: '#091126',
+          showUnlitGrid: true,
+          glow: true,
+        },
+        controls: [
+          { key: 'columns', label: 'City Columns', type: 'range', min: 20, max: 72, step: 2 },
+          { key: 'rows', label: 'LED Stack Height', type: 'range', min: 12, max: 40, step: 2 },
+          { key: 'colGap', label: 'Column Spacing', type: 'range', min: 2, max: 14, step: 1 },
+          { key: 'rowGap', label: 'Segment Spacing', type: 'range', min: 1, max: 10, step: 1 },
+          { key: 'sensitivity', label: 'Sensitivity', type: 'range', min: 0.4, max: 2.0, step: 0.1 },
+          { key: 'bottomOffset', label: 'Base Margin', type: 'range', min: 0.06, max: 0.28, step: 0.01 },
+          { key: 'bottomColor', label: 'Base LED Color', type: 'color' },
+          { key: 'topColor', label: 'Peak LED Color', type: 'color' },
+          { key: 'bgLeftColor', label: 'Sky Left Color', type: 'color' },
+          { key: 'bgRightColor', label: 'Sky Right Color', type: 'color' },
+          { key: 'showUnlitGrid', label: 'Dim Unlit LED Grid', type: 'checkbox' },
+          { key: 'glow', label: 'Neon Glow', type: 'checkbox' },
+        ],
+        render(ctx, width, height, { freq }, params) {
+          // Subtle horizontal midnight gradient background
+          const bgGrad = ctx.createLinearGradient(0, 0, width, height * 0.4);
+          bgGrad.addColorStop(0, params.bgLeftColor || '#05070e');
+          bgGrad.addColorStop(1, params.bgRightColor || '#091126');
+          ctx.fillStyle = bgGrad;
+          ctx.fillRect(0, 0, width, height);
+
+          const cols = Math.max(12, Number(params.columns) || 44);
+          const rows = Math.max(8, Number(params.rows) || 26);
+          const colGap = Math.max(1, Number(params.colGap) ?? 6);
+          const rowGap = Math.max(1, Number(params.rowGap) ?? 4);
+          const sens = Number(params.sensitivity) || 1.0;
+          const baseMargin = Math.max(0.05, Math.min(0.32, Number(params.bottomOffset) ?? 0.14));
+
+          const padX = Math.round(width * 0.045);
+          const topY = Math.round(height * 0.26);
+          const bottomY = Math.round(height * (1 - baseMargin));
+          const usableW = Math.max(20, width - padX * 2);
+          const usableH = Math.max(20, bottomY - topY);
+
+          const cellW = Math.max(3, (usableW - colGap * (cols - 1)) / cols);
+          const cellH = Math.max(2, (usableH - rowGap * (rows - 1)) / rows);
+          const cornerR = Math.min(2.5, cellH * 0.35);
+
+          const hexToRgb = (hex) => {
+            const clean = (hex || '#ffffff').replace('#', '');
+            const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+            const num = parseInt(full, 16);
+            return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+          };
+          const [rBot, gBot, bBot] = hexToRgb(params.bottomColor || '#f43f8e');
+          const [rTop, gTop, bTop] = hexToRgb(params.topColor || '#9333ea');
+
+          // 1. Draw full dim unlit LED matrix backdrop first
+          if (params.showUnlitGrid !== false) {
+            ctx.fillStyle = `rgba(${rTop}, ${gTop}, ${bTop}, 0.11)`;
+            for (let c = 0; c < cols; c++) {
+              const x = padX + c * (cellW + colGap);
+              for (let r = 0; r < rows; r++) {
+                const y = bottomY - (r + 1) * cellH - r * rowGap;
+                ctx.beginPath();
+                ctx.roundRect(x, y, cellW, cellH, cornerR);
+                ctx.fill();
+              }
+            }
+          }
+
+          // 2. Draw lit audio-reactive LED segments with vertical gradient & neon bloom
+          const len = freq && freq.length ? freq.length : 512;
+          const usableBins = Math.max(1, Math.floor(len * 0.68));
+
+          ctx.save();
+          if (params.glow) {
+            ctx.shadowColor = params.bottomColor || '#f43f8e';
+            ctx.shadowBlur = Math.max(8, Math.round(width * 0.011));
+          }
+
+          for (let c = 0; c < cols; c++) {
+            const binIdx = Math.min(usableBins - 1, Math.floor((c / cols) * usableBins));
+            const rawAmp = freq && freq.length ? freq[binIdx] / 255 : 0.08;
+            // Slight high-end boost so upper skyline towers stay lively
+            const tiltBoost = 1 + (c / cols) * 0.22;
+            const norm = Math.max(0, Math.min(1, rawAmp * tiltBoost * sens));
+            const litRows = Math.round(norm * rows);
+
+            const x = padX + c * (cellW + colGap);
+            for (let r = 0; r < litRows; r++) {
+              const t = rows > 1 ? r / (rows - 1) : 0;
+              const cr = Math.round(rBot + (rTop - rBot) * t);
+              const cg = Math.round(gBot + (gTop - gBot) * t);
+              const cb = Math.round(bBot + (bTop - bBot) * t);
+
+              ctx.fillStyle = `rgb(${cr}, ${cg}, ${cb})`;
+              const y = bottomY - (r + 1) * cellH - r * rowGap;
+              ctx.beginPath();
+              ctx.roundRect(x, y, cellW, cellH, cornerR);
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+        },
+      },
+
       trapBassRing: {
         id: 'trapBassRing',
         name: 'EDM Bass Emblem & Particles',
@@ -332,23 +448,27 @@
           barCount: 96,
           coreRadius: 0.17,
           barReach: 0.25,
+          bassPunch: 1.0,
           particleCount: 90,
           coreColor: '#ffffff',
           barColor: '#ec4899',
           accentColor: '#38bdf8',
           bgColor: '#05070e',
           shockwaves: true,
+          glow: true,
         },
         controls: [
           { key: 'barCount', label: 'Radial Bars', type: 'range', min: 32, max: 160, step: 8 },
           { key: 'coreRadius', label: 'Core Emblem Size', type: 'range', min: 0.10, max: 0.28, step: 0.01 },
           { key: 'barReach', label: 'Bar Reach', type: 'range', min: 0.10, max: 0.38, step: 0.01 },
+          { key: 'bassPunch', label: 'Bass Punch', type: 'range', min: 0.3, max: 2.0, step: 0.1 },
           { key: 'particleCount', label: 'Particle Density', type: 'range', min: 0, max: 180, step: 10 },
           { key: 'coreColor', label: 'Core Color', type: 'color' },
           { key: 'barColor', label: 'Primary Bar Color', type: 'color' },
           { key: 'accentColor', label: 'Accent & Particles', type: 'color' },
           { key: 'bgColor', label: 'Background', type: 'color' },
           { key: 'shockwaves', label: 'Bass Shockwave Rings', type: 'checkbox' },
+          { key: 'glow', label: 'Neon Glow', type: 'checkbox' },
         ],
         render(ctx, width, height, { freq }, params, time = 0) {
           ctx.fillStyle = params.bgColor || '#05070e';
@@ -358,13 +478,14 @@
           const cy = height * 0.5;
           const minDim = Math.min(width, height);
           const len = freq && freq.length ? freq.length : 512;
+          const punchMult = Number(params.bassPunch) || 1.0;
 
           // Sub-bass energy drives core punch and particle velocity
           let bassSum = 0;
           const bassBins = Math.min(12, len);
           for (let i = 1; i < bassBins; i++) bassSum += freq[i] / 255;
           const bass = bassBins > 1 ? bassSum / (bassBins - 1) : 0;
-          const punch = Math.pow(bass, 1.3);
+          const punch = Math.min(1.8, Math.pow(bass, 1.3) * punchMult);
 
           const baseR = minDim * (Number(params.coreRadius) || 0.17);
           const pulsedR = baseR * (1 + punch * 0.24);
@@ -383,13 +504,13 @@
               const rand2 = seedB - Math.floor(seedB);
 
               const angle = rand1 * Math.PI * 2 + time * (0.08 + rand2 * 0.18);
-              const cycle = (rand2 + time * (0.14 + bass * 0.22)) % 1;
+              const cycle = (rand2 + time * (0.14 + bass * 0.22 * punchMult)) % 1;
               const dist = pulsedR * 0.85 + cycle * (Math.max(width, height) * 0.58);
               const px = cx + Math.cos(angle) * dist;
               const py = cy + Math.sin(angle) * dist;
               const size = (1.2 + rand1 * 2.8) * (0.7 + punch * 0.9);
 
-              ctx.globalAlpha = (1 - cycle) * (0.35 + punch * 0.55);
+              ctx.globalAlpha = (1 - cycle) * Math.min(1, 0.35 + punch * 0.55);
               ctx.beginPath();
               ctx.arc(px, py, size, 0, Math.PI * 2);
               ctx.fill();
@@ -405,7 +526,7 @@
             for (let w = 0; w < 2; w++) {
               const phase = (time * 1.4 + w * 0.5) % 1;
               const waveR = pulsedR + phase * maxBar * 1.35;
-              ctx.globalAlpha = (1 - phase) * punch * 0.55;
+              ctx.globalAlpha = (1 - phase) * Math.min(1, punch * 0.55);
               ctx.beginPath();
               ctx.arc(cx, cy, waveR, 0, Math.PI * 2);
               ctx.stroke();
@@ -419,8 +540,10 @@
           const usableBins = Math.floor(len * 0.65);
 
           ctx.save();
-          ctx.shadowColor = params.barColor || '#ec4899';
-          ctx.shadowBlur = Math.round(minDim * 0.02);
+          if (params.glow !== false) {
+            ctx.shadowColor = params.barColor || '#ec4899';
+            ctx.shadowBlur = Math.round(minDim * 0.02);
+          }
           ctx.lineCap = 'round';
           ctx.lineWidth = Math.max(2.5, ((Math.PI * 2 * pulsedR) / bars) * 0.62);
 
@@ -428,7 +551,7 @@
             const t = i / Math.max(1, half - 1);
             const binIdx = Math.min(usableBins - 1, Math.floor(t * usableBins));
             const amp = freq && freq.length ? freq[binIdx] / 255 : 0.05;
-            const barLen = Math.max(3, Math.pow(amp, 1.15) * maxBar);
+            const barLen = Math.max(3, Math.pow(amp, 1.15) * maxBar * Math.min(1.5, 0.65 + punchMult * 0.35));
 
             // Mirror left and right sides starting from bottom (+PI/2) to top (-PI/2)
             const angles = [
@@ -458,8 +581,10 @@
           ctx.fill();
 
           ctx.strokeStyle = params.coreColor || '#ffffff';
-          ctx.shadowColor = params.coreColor || '#ffffff';
-          ctx.shadowBlur = Math.round(minDim * (0.015 + punch * 0.03));
+          if (params.glow !== false) {
+            ctx.shadowColor = params.coreColor || '#ffffff';
+            ctx.shadowBlur = Math.round(minDim * (0.015 + punch * 0.03));
+          }
           ctx.lineWidth = Math.max(3, minDim * 0.008);
           ctx.beginPath();
           ctx.arc(cx, cy, pulsedR, 0, Math.PI * 2);
@@ -475,25 +600,32 @@
         defaults: {
           gridSpeed: 1.2,
           gridColumns: 18,
+          horizonYRatio: 0.56,
+          sunScale: 0.21,
           mountainHeight: 0.16,
           sunTopColor: '#fde047',
           sunBottomColor: '#f43f5e',
           gridColor: '#22d3ee',
           skyColor: '#090418',
           sunScanlines: true,
+          glow: true,
         },
         controls: [
           { key: 'gridSpeed', label: 'Grid Scroll Speed', type: 'range', min: 0.2, max: 3.0, step: 0.1 },
           { key: 'gridColumns', label: 'Grid Density', type: 'range', min: 8, max: 32, step: 2 },
+          { key: 'horizonYRatio', label: 'Horizon Line', type: 'range', min: 0.40, max: 0.72, step: 0.02 },
+          { key: 'sunScale', label: 'Outrun Sun Size', type: 'range', min: 0.10, max: 0.34, step: 0.01 },
           { key: 'mountainHeight', label: 'Mountain Reactivity', type: 'range', min: 0.05, max: 0.30, step: 0.01 },
           { key: 'sunTopColor', label: 'Sun Top Color', type: 'color' },
           { key: 'sunBottomColor', label: 'Sun Bottom Color', type: 'color' },
           { key: 'gridColor', label: 'Neon Grid Color', type: 'color' },
           { key: 'skyColor', label: 'Sky Background', type: 'color' },
           { key: 'sunScanlines', label: 'Retro Sun Scanlines', type: 'checkbox' },
+          { key: 'glow', label: 'Neon Glow', type: 'checkbox' },
         ],
         render(ctx, width, height, { freq }, params, time = 0) {
-          const horizonY = height * 0.56;
+          const hRatio = Math.max(0.35, Math.min(0.75, Number(params.horizonYRatio) || 0.56));
+          const horizonY = height * hRatio;
           const len = freq && freq.length ? freq.length : 512;
 
           let bassSum = 0;
@@ -519,7 +651,8 @@
           ctx.globalAlpha = 1;
 
           // Outrun Sun
-          const sunR = Math.min(width, height) * (0.21 + bass * 0.025);
+          const baseSunScale = Number(params.sunScale) || 0.21;
+          const sunR = Math.min(width, height) * (baseSunScale + bass * 0.025);
           const sunCx = width * 0.5;
           const sunCy = horizonY - sunR * 0.22;
 
@@ -528,8 +661,10 @@
           sunGrad.addColorStop(0, params.sunTopColor || '#fde047');
           sunGrad.addColorStop(1, params.sunBottomColor || '#f43f5e');
 
-          ctx.shadowColor = params.sunBottomColor || '#f43f5e';
-          ctx.shadowBlur = Math.round(sunR * 0.25);
+          if (params.glow !== false) {
+            ctx.shadowColor = params.sunBottomColor || '#f43f5e';
+            ctx.shadowBlur = Math.round(sunR * 0.25);
+          }
           ctx.fillStyle = sunGrad;
           ctx.beginPath();
           ctx.arc(sunCx, sunCy, sunR, 0, Math.PI * 2);
@@ -585,8 +720,10 @@
           ctx.clip();
 
           ctx.strokeStyle = params.gridColor || '#22d3ee';
-          ctx.shadowColor = params.gridColor || '#22d3ee';
-          ctx.shadowBlur = 8;
+          if (params.glow !== false) {
+            ctx.shadowColor = params.gridColor || '#22d3ee';
+            ctx.shadowBlur = 8;
+          }
           ctx.lineWidth = Math.max(1.5, width * 0.0014);
 
           // Horizon glow line
@@ -631,21 +768,25 @@
           lineCount: 28,
           peakHeight: 0.18,
           tiltPerspective: 0.48,
+          waveSpeed: 1.0,
           lineWidth: 2.2,
           frontColor: '#38bdf8',
           backColor: '#a855f7',
           bgColor: '#06080f',
           fillOcclusion: true,
+          glow: false,
         },
         controls: [
           { key: 'lineCount', label: 'Ridge Rows', type: 'range', min: 10, max: 48, step: 2 },
           { key: 'peakHeight', label: 'Peak Elevation', type: 'range', min: 0.06, max: 0.32, step: 0.01 },
           { key: 'tiltPerspective', label: 'Depth Spread', type: 'range', min: 0.25, max: 0.72, step: 0.02 },
+          { key: 'waveSpeed', label: 'Ripple Motion', type: 'range', min: 0.0, max: 2.5, step: 0.1 },
           { key: 'lineWidth', label: 'Line Thickness', type: 'range', min: 1, max: 5, step: 0.2 },
           { key: 'frontColor', label: 'Front Ridge Color', type: 'color' },
           { key: 'backColor', label: 'Back Ridge Color', type: 'color' },
           { key: 'bgColor', label: 'Background', type: 'color' },
           { key: 'fillOcclusion', label: 'Solid 3D Occlusion', type: 'checkbox' },
+          { key: 'glow', label: 'Ridge Glow', type: 'checkbox' },
         ],
         render(ctx, width, height, { freq }, params, time = 0) {
           const bg = params.bgColor || '#06080f';
@@ -655,6 +796,7 @@
           const rows = Math.max(8, Number(params.lineCount) || 28);
           const maxPeak = height * (Number(params.peakHeight) || 0.18);
           const spread = height * (Number(params.tiltPerspective) || 0.48);
+          const wSpeed = Number(params.waveSpeed) ?? 1.0;
           const startY = height * 0.5 - spread * 0.35;
           const len = freq && freq.length ? freq.length : 512;
           const points = 96;
@@ -670,6 +812,10 @@
           ctx.save();
           ctx.lineWidth = Number(params.lineWidth) || 2.2;
           ctx.lineJoin = 'round';
+          if (params.glow) {
+            ctx.shadowColor = params.frontColor || '#38bdf8';
+            ctx.shadowBlur = 10;
+          }
 
           // Draw back-to-front so nearer ridges occlude farther ones cleanly
           for (let row = 0; row < rows; row++) {
@@ -695,7 +841,7 @@
               const binOffset = Math.floor((1 - depth) * (len * 0.32));
               const binIdx = Math.min(len - 1, binOffset + Math.floor(Math.abs(distFromCenter) * (len * 0.28)));
               const amp = freq && freq.length ? freq[binIdx] / 255 : 0.08;
-              const ripple = 0.5 + 0.5 * Math.sin(u * 16 + row * 0.7 - time * 3.5);
+              const ripple = 0.5 + 0.5 * Math.sin(u * 16 + row * 0.7 - time * 3.5 * wSpeed);
 
               const elevation = envelope * (amp * maxPeak * (0.7 + 0.5 * ripple) + maxPeak * 0.08 * ripple);
               const y = baseY - elevation;
@@ -727,6 +873,8 @@
         defaults: {
           starCount: 220,
           warpSpeed: 1.0,
+          streakLength: 1.0,
+          tunnelSpin: 0.35,
           tunnelPolygons: 6,
           starColor: '#f8fafc',
           tunnelColor: '#818cf8',
@@ -736,6 +884,8 @@
         controls: [
           { key: 'starCount', label: 'Star Count', type: 'range', min: 60, max: 450, step: 20 },
           { key: 'warpSpeed', label: 'Warp Velocity', type: 'range', min: 0.2, max: 2.5, step: 0.1 },
+          { key: 'streakLength', label: 'Star Streak Length', type: 'range', min: 0.2, max: 2.5, step: 0.1 },
+          { key: 'tunnelSpin', label: 'Tunnel Twist', type: 'range', min: -1.5, max: 1.5, step: 0.05 },
           { key: 'tunnelPolygons', label: 'Tunnel Sides (0=Circle)', type: 'range', min: 0, max: 12, step: 1 },
           { key: 'starColor', label: 'Star Color', type: 'color' },
           { key: 'tunnelColor', label: 'Tunnel Ring Color', type: 'color' },
@@ -755,6 +905,8 @@
           const bass = bassSum / 13;
 
           const speed = (Number(params.warpSpeed) || 1.0) * (0.45 + bass * 1.4);
+          const streakScale = Number(params.streakLength) || 1.0;
+          const twistRate = Number(params.tunnelSpin) ?? 0.35;
           const stars = Math.max(20, Number(params.starCount) || 220);
 
           // 3D projected star streaks
@@ -772,7 +924,7 @@
 
             // Z depth in (0.04 .. 1.0)
             const z = 1 - ((rzOffset + time * speed * 0.35) % 0.96);
-            const zPrev = Math.min(1, z + 0.04 * speed);
+            const zPrev = Math.min(1, z + 0.04 * speed * streakScale);
 
             const sx = cx + (rx / z) * (width * 0.45);
             const sy = cy + (ry / z) * (height * 0.45);
@@ -808,7 +960,7 @@
               const amp = freq && freq.length ? freq[binIdx] / 255 : 0.1;
 
               const radius = Math.pow(progress, 1.85) * maxR * (0.92 + amp * 0.22);
-              const rot = time * 0.35 + progress * 1.2;
+              const rot = time * twistRate + progress * 1.2;
 
               ctx.globalAlpha = Math.sin(progress * Math.PI) * (0.35 + amp * 0.65);
               ctx.lineWidth = Math.max(1.5, progress * 5);
@@ -841,6 +993,8 @@
           ribbonLayers: 5,
           morphAmount: 0.32,
           spinRate: 0.35,
+          lineThickness: 1.0,
+          bassExpand: 1.0,
           primaryColor: '#34d399',
           secondaryColor: '#818cf8',
           bgColor: '#050811',
@@ -851,6 +1005,8 @@
           { key: 'ribbonLayers', label: 'Echo Layers', type: 'range', min: 1, max: 10, step: 1 },
           { key: 'morphAmount', label: 'Audio Warp', type: 'range', min: 0.08, max: 0.65, step: 0.02 },
           { key: 'spinRate', label: 'Rotation Speed', type: 'range', min: -1.5, max: 1.5, step: 0.05 },
+          { key: 'lineThickness', label: 'Ribbon Thickness', type: 'range', min: 0.4, max: 2.5, step: 0.1 },
+          { key: 'bassExpand', label: 'Bass Expansion', type: 'range', min: 0.2, max: 2.2, step: 0.1 },
           { key: 'primaryColor', label: 'Inner Ribbon Color', type: 'color' },
           { key: 'secondaryColor', label: 'Outer Ribbon Color', type: 'color' },
           { key: 'bgColor', label: 'Background', type: 'color' },
@@ -873,6 +1029,8 @@
           const layers = Math.max(1, Number(params.ribbonLayers) || 5);
           const morph = Number(params.morphAmount) || 0.32;
           const spin = Number(params.spinRate) ?? 0.35;
+          const thickMult = Number(params.lineThickness) || 1.0;
+          const expandMult = Number(params.bassExpand) || 1.0;
           const segments = 240;
 
           ctx.save();
@@ -883,12 +1041,12 @@
 
           for (let layer = 0; layer < layers; layer++) {
             const layerFrac = layers === 1 ? 0 : layer / (layers - 1);
-            const baseR = minDim * (0.18 + layerFrac * 0.14 + bass * 0.04);
+            const baseR = minDim * (0.18 + layerFrac * 0.14 + bass * 0.04 * expandMult);
             const phase = time * spin * (layer % 2 === 0 ? 1 : -0.75) + layerFrac * 0.9;
 
             ctx.strokeStyle = layerFrac > 0.5 ? (params.secondaryColor || '#818cf8') : (params.primaryColor || '#34d399');
             ctx.globalAlpha = 0.88 - layerFrac * 0.45;
-            ctx.lineWidth = Math.max(1.8, minDim * (0.0045 - layerFrac * 0.0018));
+            ctx.lineWidth = Math.max(1.2, minDim * (0.0045 - layerFrac * 0.0018) * thickMult);
 
             ctx.beginPath();
             for (let i = 0; i <= segments; i++) {
