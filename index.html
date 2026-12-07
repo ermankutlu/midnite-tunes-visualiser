@@ -285,58 +285,36 @@
           { key: 'primaryColor', label: 'Primary Color', type: 'color' },
           { key: 'secondaryColor', label: 'Accent Color', type: 'color' },
           { key: 'bgColor', label: 'Background', type: 'color' },
-          { key: 'mirror', label: 'Mirror Symmetry', type: 'checkbox' },
-          { key: 'glow', label: 'Glow Effect', type: 'checkbox' },
         ],
-        render(ctx, width, height, { freq }, params) {
-          const w = width;
-          const h = height;
+        render(ctx, width, height, { freq }, params, time = 0) {
           const bg = params.bgColor || '#090d16';
-
-          // Atmospheric backdrop gradient + subtle radial stage light
-          const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
-          bgGrad.addColorStop(0, bg);
-          bgGrad.addColorStop(1, '#03050a');
+          const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+          bgGrad.addColorStop(0, '#050811');
+          bgGrad.addColorStop(0.65, bg);
+          bgGrad.addColorStop(1, '#111827');
           ctx.fillStyle = bgGrad;
-          ctx.fillRect(0, 0, w, h);
-
-          const ambientGlow = ctx.createRadialGradient(w * 0.5, h * 0.62, Math.min(w, h) * 0.04, w * 0.5, h * 0.5, Math.max(w, h) * 0.62);
-          ambientGlow.addColorStop(0, 'rgba(99, 102, 241, 0.14)');
-          ambientGlow.addColorStop(0.55, 'rgba(236, 72, 153, 0.05)');
-          ambientGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-          ctx.fillStyle = ambientGlow;
-          ctx.fillRect(0, 0, w, h);
+          ctx.fillRect(0, 0, width, height);
 
           const count = Math.max(8, Number(params.barCount) || 64);
-          const gap = Math.max(0, Number(params.barGap) || 0);
+          const gap = Math.max(0, Number(params.barGap) ?? 4);
           const sens = Number(params.sensitivity) || 1.0;
-          const maxRadius = Number(params.cornerRadius) ?? 8;
-          const padX = Math.round(w * 0.06);
-          const padY = Math.round(h * 0.14);
-          const usableW = Math.max(10, w - padX * 2);
-          const usableH = Math.max(10, h - padY * 2);
-          const barW = Math.max(2, (usableW - gap * (count - 1)) / count);
-          const baselineY = h - padY;
+          const maxRadius = Math.max(0, Number(params.cornerRadius) ?? 8);
 
-          // Subtle baseline floor line & faint guide ticks
-          ctx.save();
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(padX, baselineY + 1);
-          ctx.lineTo(padX + usableW, baselineY + 1);
-          ctx.stroke();
-          ctx.restore();
+          const padX = Math.round(width * 0.05);
+          const baselineY = Math.round(height * 0.84);
+          const usableH = Math.max(20, baselineY - Math.round(height * 0.16));
+          const totalGap = gap * Math.max(0, count - 1);
+          const barW = Math.max(2, (width - padX * 2 - totalGap) / count);
 
-          const grad = ctx.createLinearGradient(0, baselineY, 0, padY);
-          grad.addColorStop(0, params.primaryColor);
-          grad.addColorStop(0.65, params.secondaryColor);
-          grad.addColorStop(1, '#ffffff');
+          const grad = ctx.createLinearGradient(0, baselineY - usableH, 0, baselineY);
+          grad.addColorStop(0, params.secondaryColor || '#ec4899');
+          grad.addColorStop(0.55, params.primaryColor || '#6366f1');
+          grad.addColorStop(1, '#312e81');
 
           ctx.save();
           if (params.glow) {
-            ctx.shadowColor = params.secondaryColor;
-            ctx.shadowBlur = Math.round(w * 0.014);
+            ctx.shadowColor = params.primaryColor || '#6366f1';
+            ctx.shadowBlur = Math.max(6, Math.round(Math.min(width, height) * 0.015));
           }
 
           const usableBins = Math.max(1, Math.floor((freq ? freq.length : 128) * 0.75));
@@ -419,17 +397,15 @@
           { key: 'rows', label: 'Dot Rows', type: 'range', min: 8, max: 40, step: 1 },
           { key: 'sensitivity', label: 'Audio Reactivity', type: 'range', min: 0.4, max: 2.2, step: 0.1 },
           { key: 'showHeader', label: 'Show Title / Artist', type: 'checkbox' },
+          { key: 'trackTitle', label: 'Track Title', type: 'text', placeholder: 'TRACK TITLE' },
+          { key: 'artistName', label: 'Artist Name', type: 'text', placeholder: 'ARTIST NAME' },
           { key: 'dotColor', label: 'Dot Color', type: 'color' },
           { key: 'bgColor', label: 'Background', type: 'color' },
           { key: 'glow', label: 'Soft Dot Glow', type: 'checkbox' },
         ],
         render(ctx, width, height, { freq }, params, time = 0) {
           const bg = params.bgColor || '#040508';
-          const bgGrad = ctx.createRadialGradient(width * 0.5, height * 0.52, Math.min(width, height) * 0.05, width * 0.5, height * 0.5, Math.max(width, height) * 0.68);
-          bgGrad.addColorStop(0, '#0b0e17');
-          bgGrad.addColorStop(0.6, bg);
-          bgGrad.addColorStop(1, '#020204');
-          ctx.fillStyle = bgGrad;
+          ctx.fillStyle = bg;
           ctx.fillRect(0, 0, width, height);
 
           const cols = Math.max(12, Number(params.cols) || 68);
@@ -540,6 +516,8 @@
           { key: 'pastelShiftSpeed', label: 'Pastel Hue Shift', type: 'range', min: 0, max: 1.5, step: 0.05 },
           { key: 'sensitivity', label: 'Audio Reactivity', type: 'range', min: 0.4, max: 2.2, step: 0.1 },
           { key: 'showHeader', label: 'Show Title / Artist', type: 'checkbox' },
+          { key: 'trackTitle', label: 'Track Title', type: 'text', placeholder: 'TRACK TITLE' },
+          { key: 'artistName', label: 'Artist Name', type: 'text', placeholder: 'ARTIST NAME' },
           { key: 'bgColor', label: 'Background', type: 'color' },
           { key: 'glow', label: 'Soft Dot Glow', type: 'checkbox' },
         ],
@@ -547,19 +525,7 @@
           const bg = params.bgColor || '#040508';
           const baseHue = (time * (Number(params.pastelShiftSpeed) ?? 0.25) * 32) % 360;
 
-          // Deep atmospheric backdrop with a soft pastel ambient wash
-          const bgGrad = ctx.createRadialGradient(
-            width * 0.55,
-            height * 0.5,
-            Math.min(width, height) * 0.06,
-            width * 0.5,
-            height * 0.5,
-            Math.max(width, height) * 0.72
-          );
-          bgGrad.addColorStop(0, `hsla(${baseHue.toFixed(1)}, 42%, 11%, 0.42)`);
-          bgGrad.addColorStop(0.55, bg);
-          bgGrad.addColorStop(1, '#020205');
-          ctx.fillStyle = bgGrad;
+          ctx.fillStyle = bg;
           ctx.fillRect(0, 0, width, height);
 
           const cols = Math.max(12, Number(params.cols) || 68);
@@ -1025,8 +991,8 @@
       description: 'Right-to-left drifting pastel dot matrix that forms City Skyline, Falling Leaves, or Mountain Ridge silhouettes reacting to your music.',
       defaults: {
         sceneMode: 'city',
-        cols: 76,
-        rows: 26,
+        cols: 112,
+        rows: 42,
         scrollSpeed: 0.55,
         pastelShiftSpeed: 0.25,
         sensitivity: 1.0,
@@ -1048,82 +1014,88 @@
             { value: 'photo', label: 'Photo Dot Silhouette' },
           ],
         },
-        { key: 'cols', label: 'Dot Columns', type: 'range', min: 24, max: 120, step: 2 },
-        { key: 'rows', label: 'Dot Rows', type: 'range', min: 8, max: 40, step: 1 },
+        { key: 'cols', label: 'Dot Columns', type: 'range', min: 24, max: 220, step: 4 },
+        { key: 'rows', label: 'Dot Rows', type: 'range', min: 8, max: 80, step: 2 },
         { key: 'scrollSpeed', label: 'Drift Speed (R → L)', type: 'range', min: 0.05, max: 2.0, step: 0.05 },
         { key: 'pastelShiftSpeed', label: 'Pastel Hue Shift', type: 'range', min: 0, max: 1.5, step: 0.05 },
         { key: 'sensitivity', label: 'Audio Reactivity', type: 'range', min: 0.4, max: 2.2, step: 0.1 },
         { key: 'showHeader', label: 'Show Title / Artist', type: 'checkbox' },
+        { key: 'trackTitle', label: 'Track Title', type: 'text', placeholder: 'TRACK TITLE' },
+        { key: 'artistName', label: 'Artist Name', type: 'text', placeholder: 'ARTIST NAME' },
         { key: 'bgColor', label: 'Background', type: 'color' },
         { key: 'glow', label: 'Soft Dot Glow', type: 'checkbox' },
       ],
       render(ctx, width, height, { freq }, params, time = 0) {
         const bg = params.bgColor || '#040508';
-        const cols = Math.max(12, Number(params.cols) || 76);
-        const rows = Math.max(4, Number(params.rows) || 26);
+        const mode = params.sceneMode || 'city';
+        const cols = Math.max(12, Number(params.cols) || 112);
+        const rows = Math.max(4, Number(params.rows) || 42);
         const scrollSpeed = Number(params.scrollSpeed) ?? 0.55;
         const pastelSpeed = Number(params.pastelShiftSpeed) ?? 0.25;
         const sens = Number(params.sensitivity) || 1.0;
-        const mode = params.sceneMode || 'city';
         const len = freq && freq.length ? freq.length : 512;
         const usableBins = Math.max(1, Math.floor(len * 0.72));
 
-        // Lazily load a free-to-use Unsplash photo and sample its luminance into a grid
-        if (mode === 'photo' && !state.photoSilhouette.data && !state.photoSilhouette.loading) {
+        // Lazily load multiple free-to-use Unsplash photos and sample their luminance into grids
+        if (mode === 'photo' && !state.photoSilhouette.initialized && !state.photoSilhouette.loading) {
           state.photoSilhouette.loading = true;
-          const img = new Image();
-          img.crossOrigin = 'anonymous';
-          img.onload = () => {
-            try {
-              const sW = 160;
-              const sH = 90;
-              const pCanvas = document.createElement('canvas');
-              pCanvas.width = sW;
-              pCanvas.height = sH;
-              const pCtx = pCanvas.getContext('2d');
-              pCtx.drawImage(img, 0, 0, sW, sH);
-              const px = pCtx.getImageData(0, 0, sW, sH).data;
-              const lum = new Float32Array(sW * sH);
-              for (let i = 0; i < sW * sH; i++) {
-                const r = px[i * 4];
-                const g = px[i * 4 + 1];
-                const b = px[i * 4 + 2];
-                // Boost contrast so subjects read clearly as dot silhouettes
-                const rawL = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-                lum[i] = Math.pow(Math.min(1, Math.max(0, (rawL - 0.15) / 0.72)), 1.25);
-              }
-              state.photoSilhouette.data = lum;
-              state.photoSilhouette.width = sW;
-              state.photoSilhouette.height = sH;
-            } catch (_) {
-              state.photoSilhouette.failed = true;
-            } finally {
+          state.photoSilhouette.initialized = true;
+
+          const photoUrls = [
+            'https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?auto=format&fit=crop&w=1200&q=80',
+            'https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=1200&q=80',
+            'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1200&q=80',
+            'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80',
+          ];
+
+          const sW = 240;
+          const sH = 135;
+          const pCanvas = document.createElement('canvas');
+          pCanvas.width = sW;
+          pCanvas.height = sH;
+          const pCtx = pCanvas.getContext('2d');
+
+          Promise.all(
+            photoUrls.map(
+              (url) =>
+                new Promise((resolve) => {
+                  const img = new Image();
+                  img.crossOrigin = 'anonymous';
+                  img.onload = () => {
+                    try {
+                      pCtx.clearRect(0, 0, sW, sH);
+                      pCtx.drawImage(img, 0, 0, sW, sH);
+                      const px = pCtx.getImageData(0, 0, sW, sH).data;
+                      const lum = new Float32Array(sW * sH);
+                      for (let i = 0; i < sW * sH; i++) {
+                        const r = px[i * 4];
+                        const g = px[i * 4 + 1];
+                        const b = px[i * 4 + 2];
+                        const rawL = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+                        lum[i] = Math.pow(Math.min(1, Math.max(0, (rawL - 0.1) / 0.78)), 1.15);
+                      }
+                      resolve({ data: lum, width: sW, height: sH });
+                    } catch (_) {
+                      resolve(null);
+                    }
+                  };
+                  img.onerror = () => resolve(null);
+                  img.src = url;
+                })
+            )
+          )
+            .then((results) => {
+              state.photoSilhouette.slides = results.filter(Boolean);
+            })
+            .finally(() => {
               state.photoSilhouette.loading = false;
-            }
-          };
-          img.onerror = () => {
-            state.photoSilhouette.loading = false;
-            state.photoSilhouette.failed = true;
-          };
-          img.src = 'https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?auto=format&fit=crop&w=1200&q=80';
+            });
         }
 
         // Smoothly rotating base pastel hue over time
         const baseHue = (time * pastelSpeed * 32) % 360;
 
-        // Atmospheric radial backdrop tinted subtly by the active pastel hue
-        const bgGrad = ctx.createRadialGradient(
-          width * 0.5,
-          height * 0.55,
-          Math.min(width, height) * 0.05,
-          width * 0.5,
-          height * 0.5,
-          Math.max(width, height) * 0.72
-        );
-        bgGrad.addColorStop(0, `hsla(${baseHue.toFixed(1)}, 48%, 12%, 0.45)`);
-        bgGrad.addColorStop(0.58, bg);
-        bgGrad.addColorStop(1, '#020205');
-        ctx.fillStyle = bgGrad;
+        ctx.fillStyle = bg;
         ctx.fillRect(0, 0, width, height);
 
         let bassSum = 0;
@@ -1162,7 +1134,9 @@
 
         // Positive drift phase moves silhouette & wave patterns right-to-left
         const driftPhase = time * scrollSpeed * 0.35;
-        const uniformRadius = Math.max(1.15, Math.min(fieldW / cols, fieldH / rows) * 0.15);
+        const cellPitch = Math.min(fieldW / cols, fieldH / rows);
+        const uniformRadius = Math.max(0.85, cellPitch * 0.24);
+        const isHighDensity = cols * rows > 3500;
 
         const leaves = [];
         if (mode === 'leaves') {
@@ -1227,23 +1201,43 @@
                 silhouetteStrength = rowFrac < peakLine + 0.085 ? 0.98 : 0.68;
               }
             } else if (mode === 'photo') {
-              const pData = state.photoSilhouette.data;
-              const pW = state.photoSilhouette.width;
-              const pH = state.photoSilhouette.height;
-              if (pData && pW > 0 && pH > 0) {
-                // Keep photo structure legible while applying a subtle audio-reactive wave ripple
-                const rippleX = Math.sin(rowFrac * Math.PI * 3 + time * 1.6) * 0.008 * amp * sens;
-                const rippleY = Math.cos((colFrac + driftPhase) * Math.PI * 4 - time * 1.9) * 0.018 * bass * sens;
-                const scrolledU = (((colFrac + driftPhase + rippleX) % 1) + 1) % 1;
-                const warpedRowFrac = Math.min(0.999, Math.max(0, rowFrac + rippleY));
-                const pxCol = Math.min(pW - 1, Math.floor(scrolledU * pW));
-                const pxRow = Math.min(pH - 1, Math.floor(warpedRowFrac * pH));
-                const lumVal = pData[pxRow * pW + pxCol];
+              const slides = state.photoSilhouette.slides || [];
+              if (slides.length > 0) {
+                // Cycle through loaded photos every 10 seconds with a long 4-second smooth crossfade
+                const cyclePeriod = 10.0;
+                const fadeDuration = 4.0;
+                const slotFloat = time / cyclePeriod;
+                const currIdx = Math.floor(slotFloat) % slides.length;
+                const nextIdx = (currIdx + 1) % slides.length;
+                const posInSlot = (slotFloat - Math.floor(slotFloat)) * cyclePeriod;
+                const rawBlend = posInSlot > cyclePeriod - fadeDuration
+                  ? (posInSlot - (cyclePeriod - fadeDuration)) / fadeDuration
+                  : 0;
+                const blend = rawBlend * rawBlend * (3 - 2 * rawBlend);
 
-                const pulseWave = 0.85 + 0.15 * Math.sin(time * 2.4 + colFrac * 6.0 + rowFrac * 4.0);
-                silhouetteStrength = Math.min(1.0, Math.max(0.05, lumVal * (0.75 + amp * 0.55 * sens) * pulseWave));
+                // Subtle audio-reactive wave ripple while wrapping seamlessly horizontally
+                const rippleX = Math.sin(rowFrac * Math.PI * 3 + time * 1.6) * 0.004 * amp * sens;
+                const rippleY = Math.cos((colFrac + driftPhase) * Math.PI * 4 - time * 1.9) * 0.008 * bass * sens;
+                const wrappedU = (((colFrac + driftPhase + rippleX) % 1) + 1) % 1;
+                const warpedRowFrac = Math.min(0.999, Math.max(0, rowFrac + rippleY));
+
+                // Mirror-fold U around 0.5 so left and right edges meet continuously without a seam
+                const seamlessU = wrappedU <= 0.5 ? wrappedU * 2 : (1 - wrappedU) * 2;
+
+                const sampleSlide = (slide) => {
+                  const pxCol = Math.min(slide.width - 1, Math.floor(seamlessU * (slide.width - 1)));
+                  const pxRow = Math.min(slide.height - 1, Math.floor(warpedRowFrac * (slide.height - 1)));
+                  return slide.data[pxRow * slide.width + pxCol];
+                };
+
+                const lumA = sampleSlide(slides[currIdx]);
+                const lumB = slides.length > 1 ? sampleSlide(slides[nextIdx]) : lumA;
+                const lumVal = lumA * (1 - blend) + lumB * blend;
+
+                const pulseWave = 0.88 + 0.12 * Math.sin(time * 2.4 + colFrac * 6.0 + rowFrac * 4.0);
+                silhouetteStrength = Math.min(1.0, Math.max(0.03, lumVal * (0.82 + amp * 0.42 * sens) * pulseWave));
               } else {
-                // Smooth fallback wave while photo loads or if network blocks external image
+                // Smooth fallback wave while photos load or if network blocks external images
                 const fallbackWave = 0.5 + 0.5 * Math.sin((colFrac + driftPhase) * Math.PI * 4 + rowFrac * 5);
                 silhouetteStrength = 0.14 + fallbackWave * (0.45 + amp * 0.45 * sens);
               }
@@ -1270,7 +1264,7 @@
             const lightness = 76 + Math.round(energy * 16);
 
             // Soft pastel halo behind bright silhouette points without altering dot radius
-            if (energy > 0.6) {
+            if (!isHighDensity && energy > 0.6) {
               ctx.fillStyle = `hsla(${dotHue.toFixed(1)}, ${saturation}%, ${lightness}%, ${(energy * 0.24).toFixed(3)})`;
               ctx.beginPath();
               ctx.arc(x, y, uniformRadius * 2.2, 0, Math.PI * 2);
@@ -1278,7 +1272,7 @@
             }
 
             ctx.fillStyle = `hsl(${dotHue.toFixed(1)}, ${saturation}%, ${lightness}%)`;
-            ctx.globalAlpha = Math.max(0.06, Math.min(0.97, 0.07 + energy * 0.9));
+            ctx.globalAlpha = Math.max(0.05, Math.min(0.97, 0.06 + energy * 0.91));
             ctx.beginPath();
             ctx.arc(x, y, uniformRadius, 0, Math.PI * 2);
             ctx.fill();
@@ -1296,11 +1290,9 @@
       activeVisualiserId: 'classicBars',
       paramsByVisualiser: {},
       photoSilhouette: {
-        data: null,
-        width: 0,
-        height: 0,
+        slides: [],
+        initialized: false,
         loading: false,
-        failed: false,
       },
       stageMotion: {
         slowDrift: true,
@@ -1423,6 +1415,22 @@
           input.className = 'w-4 h-4 rounded accent-indigo-500 cursor-pointer';
           input.addEventListener('change', () => {
             params[ctrl.key] = input.checked;
+          });
+
+          wrapper.append(label, input);
+        } else if (ctrl.type === 'text') {
+          wrapper.className = 'space-y-1';
+          const label = document.createElement('label');
+          label.className = 'block text-xs font-medium text-slate-300';
+          label.textContent = ctrl.label;
+
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.value = String(currentVal ?? '');
+          input.placeholder = ctrl.placeholder || '';
+          input.className = 'w-full rounded-xl bg-slate-800 border border-slate-700 text-xs text-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500';
+          input.addEventListener('input', () => {
+            params[ctrl.key] = input.value;
           });
 
           wrapper.append(label, input);
@@ -1663,6 +1671,18 @@
       audioEl.src = track.url;
       audioEl.load();
       dom.currentTrackLabel.textContent = track.name;
+
+      // Sync track title onto header-capable presets when a new audio track is loaded
+      const cleanTitle = track.name.replace(/\.[^/.]+$/, '').trim();
+      if (cleanTitle) {
+        for (const id of ['minimalDotMatrix', 'scrollingDotMatrix', 'scrollingSilhouetteMatrix']) {
+          if (state.paramsByVisualiser[id]) {
+            state.paramsByVisualiser[id].trackTitle = cleanTitle;
+          }
+        }
+        renderDynamicControls();
+      }
+
       dom.stageOverlay.classList.add('opacity-0', 'pointer-events-none');
       dom.playPauseBtn.disabled = false;
       dom.seekSlider.disabled = false;
