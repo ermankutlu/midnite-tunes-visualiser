@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SonicCanvas Studio</title>
+  <title>Midnite Tunes Visualiser</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -32,7 +32,7 @@
           </svg>
         </div>
         <div>
-          <h1 class="text-base sm:text-lg font-semibold tracking-tight text-white">SonicCanvas Studio</h1>
+          <h1 class="text-base sm:text-lg font-semibold tracking-tight text-white">Midnite Tunes Visualiser</h1>
           <p class="text-xs text-slate-400 hidden sm:block">16:9 Modular Music Visualiser &amp; Offline Video Exporter</p>
         </div>
       </div>
@@ -324,380 +324,592 @@
         },
       },
 
-      radialRing: {
-        id: 'radialRing',
-        name: 'Neon Radial Ring',
-        description: 'Circular audio-reactive spokes around a pulsing core ring with optional outer halo.',
+      trapBassRing: {
+        id: 'trapBassRing',
+        name: 'EDM Bass Emblem & Particles',
+        description: 'Trap/Monstercat-style pulsing bass core with mirrored radial spectrum bars, shockwaves, and reactive particles.',
         defaults: {
-          spokes: 96,
-          radiusScale: 0.22,
-          spokeLengthScale: 0.24,
-          rotationSpeed: 0.25,
-          ringColor: '#38bdf8',
-          spokeColor: '#a855f7',
-          bgColor: '#070b14',
-          outerHalo: true,
+          barCount: 96,
+          coreRadius: 0.17,
+          barReach: 0.25,
+          particleCount: 90,
+          coreColor: '#ffffff',
+          barColor: '#ec4899',
+          accentColor: '#38bdf8',
+          bgColor: '#05070e',
+          shockwaves: true,
         },
         controls: [
-          { key: 'spokes', label: 'Spoke Count', type: 'range', min: 24, max: 180, step: 6 },
-          { key: 'radiusScale', label: 'Core Radius', type: 'range', min: 0.12, max: 0.34, step: 0.01 },
-          { key: 'spokeLengthScale', label: 'Spoke Reach', type: 'range', min: 0.08, max: 0.36, step: 0.01 },
-          { key: 'rotationSpeed', label: 'Spin Speed', type: 'range', min: -1.5, max: 1.5, step: 0.05 },
-          { key: 'ringColor', label: 'Core Ring Color', type: 'color' },
-          { key: 'spokeColor', label: 'Spoke Color', type: 'color' },
+          { key: 'barCount', label: 'Radial Bars', type: 'range', min: 32, max: 160, step: 8 },
+          { key: 'coreRadius', label: 'Core Emblem Size', type: 'range', min: 0.10, max: 0.28, step: 0.01 },
+          { key: 'barReach', label: 'Bar Reach', type: 'range', min: 0.10, max: 0.38, step: 0.01 },
+          { key: 'particleCount', label: 'Particle Density', type: 'range', min: 0, max: 180, step: 10 },
+          { key: 'coreColor', label: 'Core Color', type: 'color' },
+          { key: 'barColor', label: 'Primary Bar Color', type: 'color' },
+          { key: 'accentColor', label: 'Accent & Particles', type: 'color' },
           { key: 'bgColor', label: 'Background', type: 'color' },
-          { key: 'outerHalo', label: 'Outer Halo Ring', type: 'checkbox' },
+          { key: 'shockwaves', label: 'Bass Shockwave Rings', type: 'checkbox' },
         ],
         render(ctx, width, height, { freq }, params, time = 0) {
-          ctx.fillStyle = params.bgColor;
+          ctx.fillStyle = params.bgColor || '#05070e';
           ctx.fillRect(0, 0, width, height);
 
-          const cx = width / 2;
-          const cy = height / 2;
+          const cx = width * 0.5;
+          const cy = height * 0.5;
           const minDim = Math.min(width, height);
-          const baseRadius = minDim * (Number(params.radiusScale) || 0.22);
-          const maxSpokeLen = minDim * (Number(params.spokeLengthScale) || 0.24);
-          const spinSpeed = Number(params.rotationSpeed) ?? 0.25;
-          const spokes = Math.max(12, Number(params.spokes) || 96);
+          const len = freq && freq.length ? freq.length : 512;
 
+          // Sub-bass energy drives core punch and particle velocity
           let bassSum = 0;
-          const bassBins = Math.min(16, freq ? freq.length : 16);
-          for (let b = 0; b < bassBins; b++) bassSum += (freq ? freq[b] : 0) / 255;
-          const bassAvg = bassBins > 0 ? bassSum / bassBins : 0;
-          const pulsedRadius = baseRadius * (1 + bassAvg * 0.14);
+          const bassBins = Math.min(12, len);
+          for (let i = 1; i < bassBins; i++) bassSum += freq[i] / 255;
+          const bass = bassBins > 1 ? bassSum / (bassBins - 1) : 0;
+          const punch = Math.pow(bass, 1.3);
 
-          ctx.save();
-          ctx.strokeStyle = params.spokeColor;
-          ctx.lineWidth = Math.max(2, (minDim / spokes) * 0.65);
-          ctx.lineCap = 'round';
+          const baseR = minDim * (Number(params.coreRadius) || 0.17);
+          const pulsedR = baseR * (1 + punch * 0.24);
+          const maxBar = minDim * (Number(params.barReach) || 0.25);
 
-          for (let i = 0; i < spokes; i++) {
-            const angle = (i / spokes) * Math.PI * 2 + time * spinSpeed;
-            const binIdx = Math.min((freq ? freq.length - 1 : 0), Math.floor((i / spokes) * (freq ? freq.length * 0.7 : 1)));
-            const amp = freq && freq.length ? freq[binIdx] / 255 : 0.05;
-            const len = Math.max(4, amp * maxSpokeLen);
+          // Deterministic floating dust particles pushed outward by bass
+          const pCount = Math.max(0, Number(params.particleCount) || 0);
+          if (pCount > 0) {
+            ctx.save();
+            ctx.fillStyle = params.accentColor || '#38bdf8';
+            for (let p = 0; p < pCount; p++) {
+              // Deterministic pseudo-random seed per particle
+              const seedA = Math.sin(p * 12.9898) * 43758.5453;
+              const rand1 = seedA - Math.floor(seedA);
+              const seedB = Math.sin(p * 78.233) * 29413.123;
+              const rand2 = seedB - Math.floor(seedB);
 
-            const x1 = cx + Math.cos(angle) * pulsedRadius;
-            const y1 = cy + Math.sin(angle) * pulsedRadius;
-            const x2 = cx + Math.cos(angle) * (pulsedRadius + len);
-            const y2 = cy + Math.sin(angle) * (pulsedRadius + len);
+              const angle = rand1 * Math.PI * 2 + time * (0.08 + rand2 * 0.18);
+              const cycle = (rand2 + time * (0.14 + bass * 0.22)) % 1;
+              const dist = pulsedR * 0.85 + cycle * (Math.max(width, height) * 0.58);
+              const px = cx + Math.cos(angle) * dist;
+              const py = cy + Math.sin(angle) * dist;
+              const size = (1.2 + rand1 * 2.8) * (0.7 + punch * 0.9);
 
-            ctx.beginPath();
-            ctx.moveTo(x1, y1);
-            ctx.lineTo(x2, y2);
-            ctx.stroke();
-          }
-
-          ctx.beginPath();
-          ctx.arc(cx, cy, pulsedRadius, 0, Math.PI * 2);
-          ctx.strokeStyle = params.ringColor;
-          ctx.lineWidth = Math.max(3, minDim * 0.006);
-          ctx.stroke();
-
-          if (params.outerHalo) {
-            ctx.beginPath();
-            ctx.arc(cx, cy, pulsedRadius + maxSpokeLen * (0.55 + bassAvg * 0.35), 0, Math.PI * 2);
-            ctx.strokeStyle = params.ringColor;
-            ctx.globalAlpha = 0.28;
-            ctx.lineWidth = Math.max(1.5, minDim * 0.0025);
-            ctx.stroke();
-          }
-          ctx.restore();
-        },
-      },
-
-      oscilloscopeWave: {
-        id: 'oscilloscopeWave',
-        name: 'Oscilloscope Wave',
-        description: 'Smooth time-domain waveform ribbon across the 16:9 frame with optional dual harmonic overlay.',
-        defaults: {
-          waveColor: '#22d3ee',
-          secondaryWaveColor: '#818cf8',
-          bgColor: '#060a12',
-          lineWidth: 4,
-          amplitude: 0.36,
-          showBaseline: true,
-          dualLayer: true,
-        },
-        controls: [
-          { key: 'amplitude', label: 'Wave Height', type: 'range', min: 0.1, max: 0.48, step: 0.02 },
-          { key: 'lineWidth', label: 'Stroke Weight', type: 'range', min: 1, max: 12, step: 1 },
-          { key: 'waveColor', label: 'Waveform Color', type: 'color' },
-          { key: 'secondaryWaveColor', label: 'Secondary Layer Color', type: 'color' },
-          { key: 'bgColor', label: 'Background', type: 'color' },
-          { key: 'showBaseline', label: 'Center Baseline', type: 'checkbox' },
-          { key: 'dualLayer', label: 'Dual Harmonic Layer', type: 'checkbox' },
-        ],
-        render(ctx, width, height, { wave }, params) {
-          ctx.fillStyle = params.bgColor;
-          ctx.fillRect(0, 0, width, height);
-
-          const midY = height / 2;
-          const ampScale = height * (Number(params.amplitude) || 0.36);
-          const strokeW = Number(params.lineWidth) || 4;
-          const samples = wave && wave.length ? wave.length : 128;
-
-          ctx.save();
-          if (params.showBaseline !== false) {
-            ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(0, midY);
-            ctx.lineTo(width, midY);
-            ctx.stroke();
-          }
-
-          if (params.dualLayer) {
-            ctx.strokeStyle = params.secondaryWaveColor || '#818cf8';
-            ctx.globalAlpha = 0.45;
-            ctx.lineWidth = Math.max(1, strokeW * 0.65);
-            ctx.lineJoin = 'round';
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            for (let i = 0; i < samples; i++) {
-              const x = (i / (samples - 1)) * width;
-              const v = wave && wave.length ? wave[(i * 2) % wave.length] : 0;
-              const y = midY + v * ampScale * 0.65;
-              if (i === 0) ctx.moveTo(x, y);
-              else ctx.lineTo(x, y);
+              ctx.globalAlpha = (1 - cycle) * (0.35 + punch * 0.55);
+              ctx.beginPath();
+              ctx.arc(px, py, size, 0, Math.PI * 2);
+              ctx.fill();
             }
-            ctx.stroke();
-            ctx.globalAlpha = 1;
+            ctx.restore();
           }
 
-          ctx.strokeStyle = params.waveColor;
-          ctx.lineWidth = strokeW;
-          ctx.lineJoin = 'round';
+          // Expanding shockwave rings on strong bass hits
+          if (params.shockwaves && punch > 0.25) {
+            ctx.save();
+            ctx.strokeStyle = params.accentColor || '#38bdf8';
+            ctx.lineWidth = Math.max(2, minDim * 0.004);
+            for (let w = 0; w < 2; w++) {
+              const phase = (time * 1.4 + w * 0.5) % 1;
+              const waveR = pulsedR + phase * maxBar * 1.35;
+              ctx.globalAlpha = (1 - phase) * punch * 0.55;
+              ctx.beginPath();
+              ctx.arc(cx, cy, waveR, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          // Mirror-symmetric radial bars (bass at bottom, highs at top)
+          const bars = Math.max(16, Number(params.barCount) || 96);
+          const half = Math.floor(bars / 2);
+          const usableBins = Math.floor(len * 0.65);
+
+          ctx.save();
+          ctx.shadowColor = params.barColor || '#ec4899';
+          ctx.shadowBlur = Math.round(minDim * 0.02);
           ctx.lineCap = 'round';
-          ctx.beginPath();
+          ctx.lineWidth = Math.max(2.5, ((Math.PI * 2 * pulsedR) / bars) * 0.62);
 
-          for (let i = 0; i < samples; i++) {
-            const x = (i / (samples - 1)) * width;
-            const v = wave && wave.length ? wave[i] : 0;
-            const y = midY + v * ampScale;
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
+          for (let i = 0; i < half; i++) {
+            const t = i / Math.max(1, half - 1);
+            const binIdx = Math.min(usableBins - 1, Math.floor(t * usableBins));
+            const amp = freq && freq.length ? freq[binIdx] / 255 : 0.05;
+            const barLen = Math.max(3, Math.pow(amp, 1.15) * maxBar);
+
+            // Mirror left and right sides starting from bottom (+PI/2) to top (-PI/2)
+            const angles = [
+              Math.PI * 0.5 - t * Math.PI,
+              Math.PI * 0.5 + t * Math.PI,
+            ];
+
+            ctx.strokeStyle = t > 0.55 ? (params.accentColor || '#38bdf8') : (params.barColor || '#ec4899');
+            for (const ang of angles) {
+              const x1 = cx + Math.cos(ang) * (pulsedR + 4);
+              const y1 = cy + Math.sin(ang) * (pulsedR + 4);
+              const x2 = cx + Math.cos(ang) * (pulsedR + 4 + barLen);
+              const y2 = cy + Math.sin(ang) * (pulsedR + 4 + barLen);
+              ctx.beginPath();
+              ctx.moveTo(x1, y1);
+              ctx.lineTo(x2, y2);
+              ctx.stroke();
+            }
           }
+          ctx.restore();
+
+          // Central dark disc + glowing outer ring
+          ctx.save();
+          ctx.fillStyle = params.bgColor || '#05070e';
+          ctx.beginPath();
+          ctx.arc(cx, cy, pulsedR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = params.coreColor || '#ffffff';
+          ctx.shadowColor = params.coreColor || '#ffffff';
+          ctx.shadowBlur = Math.round(minDim * (0.015 + punch * 0.03));
+          ctx.lineWidth = Math.max(3, minDim * 0.008);
+          ctx.beginPath();
+          ctx.arc(cx, cy, pulsedR, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
         },
       },
 
-      halftoneSingingFace: {
-        id: 'halftoneSingingFace',
-        name: 'Halftone Singing Face',
-        description: 'Procedural 3D halftone dot portrait that opens its mouth, raises its brows, and pulses to vocal & bass frequencies.',
+      synthwaveHorizon: {
+        id: 'synthwaveHorizon',
+        name: 'Retro Synthwave Horizon',
+        description: '80s outrun sunset with scanline cutouts, audio-reactive mountain peaks, and an endless neon perspective grid.',
         defaults: {
-          gridCols: 68,
-          dotScale: 1.05,
-          vocalSensitivity: 1.25,
-          headBob: 0.45,
-          primaryDotColor: '#f8fafc',
-          accentDotColor: '#818cf8',
-          bgColor: '#06080f',
-          vocalGlow: true,
+          gridSpeed: 1.2,
+          gridColumns: 18,
+          mountainHeight: 0.16,
+          sunTopColor: '#fde047',
+          sunBottomColor: '#f43f5e',
+          gridColor: '#22d3ee',
+          skyColor: '#090418',
+          sunScanlines: true,
         },
         controls: [
-          { key: 'gridCols', label: 'Dot Density (Columns)', type: 'range', min: 36, max: 104, step: 4 },
-          { key: 'dotScale', label: 'Dot Size Scale', type: 'range', min: 0.5, max: 1.6, step: 0.05 },
-          { key: 'vocalSensitivity', label: 'Singing Sensitivity', type: 'range', min: 0.5, max: 2.2, step: 0.05 },
-          { key: 'headBob', label: 'Bass Head Movement', type: 'range', min: 0, max: 1.2, step: 0.05 },
-          { key: 'primaryDotColor', label: 'Highlight Dot Color', type: 'color' },
-          { key: 'accentDotColor', label: 'Vocal / Shadow Tint', type: 'color' },
-          { key: 'bgColor', label: 'Background', type: 'color' },
-          { key: 'vocalGlow', label: 'Vocal Aura Glow', type: 'checkbox' },
+          { key: 'gridSpeed', label: 'Grid Scroll Speed', type: 'range', min: 0.2, max: 3.0, step: 0.1 },
+          { key: 'gridColumns', label: 'Grid Density', type: 'range', min: 8, max: 32, step: 2 },
+          { key: 'mountainHeight', label: 'Mountain Reactivity', type: 'range', min: 0.05, max: 0.30, step: 0.01 },
+          { key: 'sunTopColor', label: 'Sun Top Color', type: 'color' },
+          { key: 'sunBottomColor', label: 'Sun Bottom Color', type: 'color' },
+          { key: 'gridColor', label: 'Neon Grid Color', type: 'color' },
+          { key: 'skyColor', label: 'Sky Background', type: 'color' },
+          { key: 'sunScanlines', label: 'Retro Sun Scanlines', type: 'checkbox' },
         ],
         render(ctx, width, height, { freq }, params, time = 0) {
-          ctx.fillStyle = params.bgColor || '#06080f';
+          const horizonY = height * 0.56;
+          const len = freq && freq.length ? freq.length : 512;
+
+          let bassSum = 0;
+          for (let i = 1; i < Math.min(12, len); i++) bassSum += freq[i] / 255;
+          const bass = bassSum / 11;
+
+          // Sky gradient
+          const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+          skyGrad.addColorStop(0, params.skyColor || '#090418');
+          skyGrad.addColorStop(1, '#1e1035');
+          ctx.fillStyle = skyGrad;
+          ctx.fillRect(0, 0, width, horizonY);
+
+          // Twinkling stars
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+          for (let s = 0; s < 45; s++) {
+            const sx = ((Math.sin(s * 91.7) * 43758.5) % 1 + 1) % 1 * width;
+            const sy = ((Math.sin(s * 37.3) * 19283.1) % 1 + 1) % 1 * (horizonY * 0.72);
+            const twinkle = 0.5 + 0.5 * Math.sin(time * 2.5 + s);
+            ctx.globalAlpha = twinkle * 0.7;
+            ctx.fillRect(sx, sy, 2, 2);
+          }
+          ctx.globalAlpha = 1;
+
+          // Outrun Sun
+          const sunR = Math.min(width, height) * (0.21 + bass * 0.025);
+          const sunCx = width * 0.5;
+          const sunCy = horizonY - sunR * 0.22;
+
+          ctx.save();
+          const sunGrad = ctx.createLinearGradient(0, sunCy - sunR, 0, sunCy + sunR);
+          sunGrad.addColorStop(0, params.sunTopColor || '#fde047');
+          sunGrad.addColorStop(1, params.sunBottomColor || '#f43f5e');
+
+          ctx.shadowColor = params.sunBottomColor || '#f43f5e';
+          ctx.shadowBlur = Math.round(sunR * 0.25);
+          ctx.fillStyle = sunGrad;
+          ctx.beginPath();
+          ctx.arc(sunCx, sunCy, sunR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Horizontal scanline stripes across lower half of sun
+          if (params.sunScanlines) {
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#180c2e';
+            const stripeCount = 7;
+            for (let i = 0; i < stripeCount; i++) {
+              const frac = (i + 1) / (stripeCount + 1);
+              const sy = sunCy + frac * sunR * 0.92;
+              const stripeH = Math.max(2, sunR * (0.014 + frac * 0.032));
+              ctx.fillRect(sunCx - sunR * 1.05, sy, sunR * 2.1, stripeH);
+            }
+          }
+          ctx.restore();
+
+          // Audio-reactive wireframe mountain range along the horizon
+          const peaks = 48;
+          const mScale = height * (Number(params.mountainHeight) || 0.16);
+          ctx.save();
+          ctx.fillStyle = '#0c061c';
+          ctx.strokeStyle = params.sunBottomColor || '#f43f5e';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, horizonY);
+          for (let i = 0; i <= peaks; i++) {
+            const x = (i / peaks) * width;
+            // Higher peaks on left/right edges, valley near the sun
+            const valley = 0.25 + 0.75 * Math.pow(Math.abs((i / peaks) - 0.5) * 2, 1.3);
+            const bin = Math.min(len - 1, Math.floor((i / peaks) * (len * 0.45)));
+            const amp = freq && freq.length ? freq[bin] / 255 : 0.1;
+            const ridgeNoise = 0.45 + 0.55 * Math.abs(Math.sin(i * 1.9));
+            const peakH = (amp * mScale + height * 0.025 * ridgeNoise) * valley;
+            ctx.lineTo(x, horizonY - peakH);
+          }
+          ctx.lineTo(width, horizonY);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+
+          // Perspective neon floor
+          const floorH = height - horizonY;
+          ctx.fillStyle = '#070312';
+          ctx.fillRect(0, horizonY, width, floorH);
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, horizonY, width, floorH);
+          ctx.clip();
+
+          ctx.strokeStyle = params.gridColor || '#22d3ee';
+          ctx.shadowColor = params.gridColor || '#22d3ee';
+          ctx.shadowBlur = 8;
+          ctx.lineWidth = Math.max(1.5, width * 0.0014);
+
+          // Horizon glow line
+          ctx.beginPath();
+          ctx.moveTo(0, horizonY + 1);
+          ctx.lineTo(width, horizonY + 1);
+          ctx.stroke();
+
+          // Converging perspective rays
+          const cols = Math.max(6, Number(params.gridColumns) || 18);
+          for (let c = -cols; c <= cols; c++) {
+            const topX = sunCx + c * (width * 0.032);
+            const botX = sunCx + c * (width * 0.16);
+            ctx.beginPath();
+            ctx.moveTo(topX, horizonY);
+            ctx.lineTo(botX, height);
+            ctx.stroke();
+          }
+
+          // Scrolling horizontal grid lines with quadratic perspective spacing
+          const speed = Number(params.gridSpeed) || 1.2;
+          const scroll = (time * speed) % 1;
+          const rows = 14;
+          for (let r = 0; r < rows; r++) {
+            const t = (r + scroll) / rows;
+            const y = horizonY + Math.pow(t, 2.2) * floorH;
+            ctx.globalAlpha = 0.25 + t * 0.75;
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(width, y);
+            ctx.stroke();
+          }
+          ctx.restore();
+        },
+      },
+
+      joyRidges: {
+        id: 'joyRidges',
+        name: '3D Spectrum Ridges (Linebed)',
+        description: 'Stacked perspective frequency mountain ridges inspired by Unknown Pleasures and musicvid Linebed.',
+        defaults: {
+          lineCount: 28,
+          peakHeight: 0.18,
+          tiltPerspective: 0.48,
+          lineWidth: 2.2,
+          frontColor: '#38bdf8',
+          backColor: '#a855f7',
+          bgColor: '#06080f',
+          fillOcclusion: true,
+        },
+        controls: [
+          { key: 'lineCount', label: 'Ridge Rows', type: 'range', min: 10, max: 48, step: 2 },
+          { key: 'peakHeight', label: 'Peak Elevation', type: 'range', min: 0.06, max: 0.32, step: 0.01 },
+          { key: 'tiltPerspective', label: 'Depth Spread', type: 'range', min: 0.25, max: 0.72, step: 0.02 },
+          { key: 'lineWidth', label: 'Line Thickness', type: 'range', min: 1, max: 5, step: 0.2 },
+          { key: 'frontColor', label: 'Front Ridge Color', type: 'color' },
+          { key: 'backColor', label: 'Back Ridge Color', type: 'color' },
+          { key: 'bgColor', label: 'Background', type: 'color' },
+          { key: 'fillOcclusion', label: 'Solid 3D Occlusion', type: 'checkbox' },
+        ],
+        render(ctx, width, height, { freq }, params, time = 0) {
+          const bg = params.bgColor || '#06080f';
+          ctx.fillStyle = bg;
           ctx.fillRect(0, 0, width, height);
 
-          // Extract frequency bands: sub-bass (head bob), vocal mid-range (mouth opening), presence (brows/eyes)
+          const rows = Math.max(8, Number(params.lineCount) || 28);
+          const maxPeak = height * (Number(params.peakHeight) || 0.18);
+          const spread = height * (Number(params.tiltPerspective) || 0.48);
+          const startY = height * 0.5 - spread * 0.35;
           const len = freq && freq.length ? freq.length : 512;
-          let bassSum = 0;
-          const bassEnd = Math.min(len, 14);
-          for (let i = 1; i < bassEnd; i++) bassSum += freq[i] / 255;
-          const bass = bassEnd > 1 ? bassSum / (bassEnd - 1) : 0;
+          const points = 96;
 
-          let vocalSum = 0;
-          const vStart = Math.min(len - 1, 14);
-          const vEnd = Math.min(len, 95);
-          for (let i = vStart; i < vEnd; i++) vocalSum += freq[i] / 255;
-          const rawVocal = vEnd > vStart ? vocalSum / (vEnd - vStart) : 0;
-
-          let highSum = 0;
-          const hStart = Math.min(len - 1, 95);
-          const hEnd = Math.min(len, 220);
-          for (let i = hStart; i < hEnd; i++) highSum += freq[i] / 255;
-          const highs = hEnd > hStart ? highSum / (hEnd - hStart) : 0;
-
-          const sens = Number(params.vocalSensitivity) || 1.25;
-          const mouthOpen = Math.min(1, Math.pow(rawVocal * sens, 1.15));
-          const mouthWide = Math.min(1, highs * sens * 1.1);
-          const bobAmount = Number(params.headBob) ?? 0.45;
-
-          // Subtle head tilt and vertical bounce synced to beat & time
-          const tiltAngle = Math.sin(time * 1.7) * 0.045 * (0.4 + bass * bobAmount);
-          const bobY = (bass - 0.35) * height * 0.035 * bobAmount;
-          const bobX = Math.cos(time * 1.15) * width * 0.008 * bobAmount;
-
-          const cols = Math.max(24, Number(params.gridCols) || 68);
-          const rows = Math.max(16, Math.round(cols * (height / width)));
-          const cellW = width / cols;
-          const cellH = height / rows;
-          const maxDotRadius = Math.min(cellW, cellH) * 0.46 * (Number(params.dotScale) || 1.05);
-
-          const cx = width * 0.5 + bobX;
-          const cy = height * 0.5 + bobY;
-          const faceRx = Math.min(width * 0.23, height * 0.36);
-          const faceRy = height * 0.43;
-          const cosT = Math.cos(-tiltAngle);
-          const sinT = Math.sin(-tiltAngle);
-
-          // Pre-parse primary & accent RGB for smooth color blending around the mouth/cheeks
           const hexToRgb = (hex) => {
             const clean = (hex || '#ffffff').replace('#', '');
             const num = parseInt(clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean, 16);
             return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
           };
-          const [r1, g1, b1] = hexToRgb(params.primaryDotColor || '#f8fafc');
-          const [r2, g2, b2] = hexToRgb(params.accentDotColor || '#818cf8');
-
-          const smoothstep = (e0, e1, x) => {
-            const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
-            return t * t * (3 - 2 * t);
-          };
-          const gaussian2D = (x, y, mx, my, sx, sy) => {
-            const dx = (x - mx) / sx;
-            const dy = (y - my) / sy;
-            return Math.exp(-0.5 * (dx * dx + dy * dy));
-          };
+          const [rBack, gBack, bBack] = hexToRgb(params.backColor || '#a855f7');
+          const [rFront, gFront, bFront] = hexToRgb(params.frontColor || '#38bdf8');
 
           ctx.save();
-          if (params.vocalGlow && mouthOpen > 0.12) {
-            ctx.shadowColor = params.accentDotColor || '#818cf8';
-            ctx.shadowBlur = Math.round(maxDotRadius * (1.2 + mouthOpen * 2.2));
-          }
+          ctx.lineWidth = Number(params.lineWidth) || 2.2;
+          ctx.lineJoin = 'round';
 
-          // Jaw drops downward proportionally to vocal amplitude
-          const jawDrop = mouthOpen * 0.16;
-          const browLift = (mouthOpen * 0.035 + highs * 0.025);
-
+          // Draw back-to-front so nearer ridges occlude farther ones cleanly
           for (let row = 0; row < rows; row++) {
-            // Hexagonal-like staggered rows for authentic halftone dot packing
-            const rowOffset = (row % 2) * 0.5 * cellW;
-            const py = (row + 0.5) * cellH;
+            const depth = row / Math.max(1, rows - 1); // 0 = back, 1 = front
+            const baseY = startY + depth * spread;
+            const rowWidth = width * (0.58 + depth * 0.30);
+            const leftX = (width - rowWidth) * 0.5;
 
-            for (let col = 0; col < cols; col++) {
-              const px = (col + 0.5) * cellW + rowOffset - cellW * 0.25;
-              const dxRaw = px - cx;
-              const dyRaw = py - cy;
+            const r = Math.round(rBack + (rFront - rBack) * depth);
+            const g = Math.round(gBack + (gFront - gBack) * depth);
+            const b = Math.round(bBack + (bFront - bBack) * depth);
 
-              // Transform into normalized head coordinates (-1..1)
-              const nx = (dxRaw * cosT - dyRaw * sinT) / faceRx;
-              const nyRaw = (dxRaw * sinT + dyRaw * cosT) / faceRy;
+            ctx.beginPath();
+            for (let i = 0; i <= points; i++) {
+              const u = i / points; // 0..1 across row
+              const x = leftX + u * rowWidth;
 
-              // Stretch lower face slightly when jaw opens
-              const jawStretchZone = smoothstep(0.1, 0.95, nyRaw);
-              const ny = nyRaw - jawDrop * jawStretchZone * 0.55;
+              // Center-focused Gaussian envelope (classic pulsar ridge silhouette)
+              const distFromCenter = (u - 0.5) * 2;
+              const envelope = Math.exp(-3.4 * distFromCenter * distFromCenter);
 
-              // Sculpted oval silhouette (tapered chin, wider temples/cheekbones)
-              const chinTaper = ny > 0 ? 1 - 0.26 * Math.pow(Math.min(1.2, ny), 1.7) : 1 + 0.04 * (1 - ny * ny);
-              const radialDist = Math.hypot(nx / chinTaper, ny);
+              // Sample different frequency bands per row + subtle traveling wave
+              const binOffset = Math.floor((1 - depth) * (len * 0.32));
+              const binIdx = Math.min(len - 1, binOffset + Math.floor(Math.abs(distFromCenter) * (len * 0.28)));
+              const amp = freq && freq.length ? freq[binIdx] / 255 : 0.08;
+              const ripple = 0.5 + 0.5 * Math.sin(u * 16 + row * 0.7 - time * 3.5);
 
-              if (radialDist > 1.06) continue;
+              const elevation = envelope * (amp * maxPeak * (0.7 + 0.5 * ripple) + maxPeak * 0.08 * ripple);
+              const y = baseY - elevation;
 
-              // Base 3D dome shading (lit from top-front with soft rim contour)
-              const zDome = Math.sqrt(Math.max(0, 1 - Math.min(1, radialDist * radialDist)));
-              const rimFade = 1 - smoothstep(0.86, 1.04, radialDist);
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
 
-              // Forehead, brow ridge, and cheekbones
-              const forehead = gaussian2D(nx, ny, 0, -0.44, 0.48, 0.24) * 0.28;
-              const cheekL = gaussian2D(nx, ny, -0.44, 0.08, 0.24, 0.22) * (0.24 + mouthOpen * 0.08);
-              const cheekR = gaussian2D(nx, ny, 0.44, 0.08, 0.24, 0.22) * (0.24 + mouthOpen * 0.08);
-
-              // Nose bridge, tip, and nostrils
-              const noseBridge = gaussian2D(nx, ny, 0, -0.04, 0.095, 0.22) * 0.34;
-              const noseTip = gaussian2D(nx, ny, 0, 0.14, 0.125, 0.085) * 0.44;
-              const noseShadow = gaussian2D(nx, ny, 0, 0.22, 0.17, 0.05) * 0.25;
-
-              // Eye sockets, eyelids, and pupils
-              const eyeY = -0.17;
-              const eyeSocketL = gaussian2D(nx, ny, -0.34, eyeY, 0.17, 0.11) * 0.46;
-              const eyeSocketR = gaussian2D(nx, ny, 0.34, eyeY, 0.17, 0.11) * 0.46;
-              const eyeballL = gaussian2D(nx, ny, -0.34, eyeY + 0.01, 0.095, 0.052) * 0.38;
-              const eyeballR = gaussian2D(nx, ny, 0.34, eyeY + 0.01, 0.095, 0.052) * 0.38;
-              const pupilL = gaussian2D(nx, ny, -0.34, eyeY + 0.01, 0.036, 0.036) * 0.62;
-              const pupilR = gaussian2D(nx, ny, 0.34, eyeY + 0.01, 0.036, 0.036) * 0.62;
-
-              // Expressive eyebrows that lift on vocal/high peaks
-              const browY = -0.31 - browLift;
-              const browArchL = Math.pow((nx + 0.34) / 0.2, 2) * 0.03;
-              const browArchR = Math.pow((nx - 0.34) / 0.2, 2) * 0.03;
-              const browL = gaussian2D(nx, ny, -0.34, browY + browArchL, 0.17, 0.026) * 0.45;
-              const browR = gaussian2D(nx, ny, 0.34, browY + browArchR, 0.17, 0.026) * 0.45;
-
-              // Dynamic Singing Mouth & Lips
-              const mouthCenterY = 0.41 + jawDrop * 0.22;
-              const mouthRx = 0.23 + mouthWide * 0.065 - mouthOpen * 0.025;
-              const mouthRy = 0.018 + mouthOpen * 0.145;
-              const mouthNormX = nx / mouthRx;
-              const mouthNormY = (ny - mouthCenterY) / mouthRy;
-              const mouthDist = Math.hypot(mouthNormX, mouthNormY);
-
-              // Dark oral cavity interior (dots shrink to near-zero inside open mouth)
-              const cavityMask = (1 - smoothstep(0.68, 1.02, mouthDist)) * smoothstep(0.05, 0.22, mouthOpen);
-
-              // Upper and lower lip highlights framing the mouth opening
-              const upperLipY = mouthCenterY - mouthRy * 0.85 - 0.022;
-              const lowerLipY = mouthCenterY + mouthRy * 0.92 + 0.028;
-              const upperLip = gaussian2D(nx, ny, 0, upperLipY, mouthRx * 0.82, 0.032) * 0.34;
-              const lowerLip = gaussian2D(nx, ny, 0, lowerLipY, mouthRx * 0.72, 0.038) * 0.40;
-              const chinHighlight = gaussian2D(nx, ny, 0, 0.74 + jawDrop * 0.25, 0.22, 0.12) * 0.30;
-
-              // Combine facial luminance & depth into dot radius weight (0..1)
-              let luminance =
-                0.26 +
-                zDome * 0.42 +
-                forehead +
-                cheekL +
-                cheekR +
-                noseBridge +
-                noseTip -
-                noseShadow -
-                eyeSocketL -
-                eyeSocketR +
-                eyeballL +
-                eyeballR -
-                pupilL -
-                pupilR -
-                browL -
-                browR +
-                upperLip +
-                lowerLip +
-                chinHighlight;
-
-              luminance = luminance * rimFade * (1 - cavityMask * 0.96);
-              const clampedLum = Math.max(0, Math.min(1, luminance));
-
-              if (clampedLum <= 0.03) continue;
-
-              const radius = maxDotRadius * Math.pow(clampedLum, 0.88);
-              if (radius < 0.45) continue;
-
-              // Blend dot tint between accent color (shadows/vocal lips) and primary highlight color
-              const vocalHighlight = Math.min(1, (upperLip + lowerLip) * 1.4 * mouthOpen);
-              const blend = Math.max(0, Math.min(1, clampedLum * 0.85 - vocalHighlight * 0.45));
-              const r = Math.round(r2 + (r1 - r2) * blend);
-              const g = Math.round(g2 + (g1 - g2) * blend);
-              const b = Math.round(b2 + (b1 - b2) * blend);
-
-              ctx.fillStyle = `rgb(${r},${g},${b})`;
-              ctx.beginPath();
-              ctx.arc(px, py, radius, 0, Math.PI * 2);
+            if (params.fillOcclusion !== false) {
+              ctx.lineTo(leftX + rowWidth, height);
+              ctx.lineTo(leftX, height);
+              ctx.closePath();
+              ctx.fillStyle = bg;
               ctx.fill();
             }
+
+            ctx.strokeStyle = `rgba(${r},${g},${b},${0.35 + depth * 0.65})`;
+            ctx.stroke();
           }
 
+          ctx.restore();
+        },
+      },
+
+      warpStarfield: {
+        id: 'warpStarfield',
+        name: 'Warp Tunnel & Starfield',
+        description: 'Hyperspace 3D starfield and pulsing neon tunnel rings that accelerate forward with the music.',
+        defaults: {
+          starCount: 220,
+          warpSpeed: 1.0,
+          tunnelPolygons: 6,
+          starColor: '#f8fafc',
+          tunnelColor: '#818cf8',
+          bgColor: '#03050a',
+          showTunnel: true,
+        },
+        controls: [
+          { key: 'starCount', label: 'Star Count', type: 'range', min: 60, max: 450, step: 20 },
+          { key: 'warpSpeed', label: 'Warp Velocity', type: 'range', min: 0.2, max: 2.5, step: 0.1 },
+          { key: 'tunnelPolygons', label: 'Tunnel Sides (0=Circle)', type: 'range', min: 0, max: 12, step: 1 },
+          { key: 'starColor', label: 'Star Color', type: 'color' },
+          { key: 'tunnelColor', label: 'Tunnel Ring Color', type: 'color' },
+          { key: 'bgColor', label: 'Space Background', type: 'color' },
+          { key: 'showTunnel', label: 'Neon Tunnel Gates', type: 'checkbox' },
+        ],
+        render(ctx, width, height, { freq }, params, time = 0) {
+          ctx.fillStyle = params.bgColor || '#03050a';
+          ctx.fillRect(0, 0, width, height);
+
+          const cx = width * 0.5;
+          const cy = height * 0.5;
+          const len = freq && freq.length ? freq.length : 512;
+
+          let bassSum = 0;
+          for (let i = 1; i < Math.min(14, len); i++) bassSum += freq[i] / 255;
+          const bass = bassSum / 13;
+
+          const speed = (Number(params.warpSpeed) || 1.0) * (0.45 + bass * 1.4);
+          const stars = Math.max(20, Number(params.starCount) || 220);
+
+          // 3D projected star streaks
+          ctx.save();
+          ctx.strokeStyle = params.starColor || '#f8fafc';
+          ctx.lineCap = 'round';
+
+          for (let i = 0; i < stars; i++) {
+            const s1 = Math.sin(i * 12.9898) * 43758.5453;
+            const rx = (s1 - Math.floor(s1)) * 2 - 1;
+            const s2 = Math.sin(i * 78.233) * 19341.123;
+            const ry = (s2 - Math.floor(s2)) * 2 - 1;
+            const s3 = Math.sin(i * 45.164) * 31927.71;
+            const rzOffset = s3 - Math.floor(s3);
+
+            // Z depth in (0.04 .. 1.0)
+            const z = 1 - ((rzOffset + time * speed * 0.35) % 0.96);
+            const zPrev = Math.min(1, z + 0.04 * speed);
+
+            const sx = cx + (rx / z) * (width * 0.45);
+            const sy = cy + (ry / z) * (height * 0.45);
+            const px = cx + (rx / zPrev) * (width * 0.45);
+            const py = cy + (ry / zPrev) * (height * 0.45);
+
+            if (sx < -50 || sx > width + 50 || sy < -50 || sy > height + 50) continue;
+
+            const closeness = 1 - z;
+            ctx.globalAlpha = Math.min(1, closeness * 1.15);
+            ctx.lineWidth = Math.max(1, closeness * 3.4);
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.lineTo(sx, sy);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // Audio-reactive tunnel rings rushing toward camera
+          if (params.showTunnel) {
+            const ringCount = 10;
+            const sides = Math.max(0, Number(params.tunnelPolygons) || 0);
+            const maxR = Math.hypot(cx, cy);
+
+            ctx.save();
+            ctx.strokeStyle = params.tunnelColor || '#818cf8';
+            ctx.shadowColor = params.tunnelColor || '#818cf8';
+            ctx.shadowBlur = 12;
+
+            for (let r = 0; r < ringCount; r++) {
+              const progress = ((r / ringCount) + time * speed * 0.25) % 1;
+              const binIdx = Math.min(len - 1, Math.floor((1 - progress) * (len * 0.35)));
+              const amp = freq && freq.length ? freq[binIdx] / 255 : 0.1;
+
+              const radius = Math.pow(progress, 1.85) * maxR * (0.92 + amp * 0.22);
+              const rot = time * 0.35 + progress * 1.2;
+
+              ctx.globalAlpha = Math.sin(progress * Math.PI) * (0.35 + amp * 0.65);
+              ctx.lineWidth = Math.max(1.5, progress * 5);
+
+              ctx.beginPath();
+              if (sides < 3) {
+                ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+              } else {
+                for (let k = 0; k <= sides; k++) {
+                  const ang = rot + (k / sides) * Math.PI * 2;
+                  const vx = cx + Math.cos(ang) * radius;
+                  const vy = cy + Math.sin(ang) * radius;
+                  if (k === 0) ctx.moveTo(vx, vy);
+                  else ctx.lineTo(vx, vy);
+                }
+              }
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        },
+      },
+
+      polartoneHarmonic: {
+        id: 'polartoneHarmonic',
+        name: 'Polartone Harmonic Ribbon',
+        description: 'Hypnotic geometric spirograph & harmonic polar loops that weave and bloom with frequency energy.',
+        defaults: {
+          petals: 6,
+          ribbonLayers: 5,
+          morphAmount: 0.32,
+          spinRate: 0.35,
+          primaryColor: '#34d399',
+          secondaryColor: '#818cf8',
+          bgColor: '#050811',
+          glow: true,
+        },
+        controls: [
+          { key: 'petals', label: 'Harmonic Lobes', type: 'range', min: 2, max: 14, step: 1 },
+          { key: 'ribbonLayers', label: 'Echo Layers', type: 'range', min: 1, max: 10, step: 1 },
+          { key: 'morphAmount', label: 'Audio Warp', type: 'range', min: 0.08, max: 0.65, step: 0.02 },
+          { key: 'spinRate', label: 'Rotation Speed', type: 'range', min: -1.5, max: 1.5, step: 0.05 },
+          { key: 'primaryColor', label: 'Inner Ribbon Color', type: 'color' },
+          { key: 'secondaryColor', label: 'Outer Ribbon Color', type: 'color' },
+          { key: 'bgColor', label: 'Background', type: 'color' },
+          { key: 'glow', label: 'Neon Bloom', type: 'checkbox' },
+        ],
+        render(ctx, width, height, { freq }, params, time = 0) {
+          ctx.fillStyle = params.bgColor || '#050811';
+          ctx.fillRect(0, 0, width, height);
+
+          const cx = width * 0.5;
+          const cy = height * 0.5;
+          const minDim = Math.min(width, height);
+          const len = freq && freq.length ? freq.length : 512;
+
+          let bassSum = 0;
+          for (let i = 1; i < Math.min(16, len); i++) bassSum += freq[i] / 255;
+          const bass = bassSum / 15;
+
+          const lobes = Math.max(2, Number(params.petals) || 6);
+          const layers = Math.max(1, Number(params.ribbonLayers) || 5);
+          const morph = Number(params.morphAmount) || 0.32;
+          const spin = Number(params.spinRate) ?? 0.35;
+          const segments = 240;
+
+          ctx.save();
+          if (params.glow) {
+            ctx.shadowColor = params.primaryColor || '#34d399';
+            ctx.shadowBlur = Math.round(minDim * 0.022);
+          }
+
+          for (let layer = 0; layer < layers; layer++) {
+            const layerFrac = layers === 1 ? 0 : layer / (layers - 1);
+            const baseR = minDim * (0.18 + layerFrac * 0.14 + bass * 0.04);
+            const phase = time * spin * (layer % 2 === 0 ? 1 : -0.75) + layerFrac * 0.9;
+
+            ctx.strokeStyle = layerFrac > 0.5 ? (params.secondaryColor || '#818cf8') : (params.primaryColor || '#34d399');
+            ctx.globalAlpha = 0.88 - layerFrac * 0.45;
+            ctx.lineWidth = Math.max(1.8, minDim * (0.0045 - layerFrac * 0.0018));
+
+            ctx.beginPath();
+            for (let i = 0; i <= segments; i++) {
+              const theta = (i / segments) * Math.PI * 2;
+              const binIdx = Math.min(len - 1, Math.floor((Math.abs(Math.sin(theta * 2)) * 0.55 + layerFrac * 0.15) * len));
+              const amp = freq && freq.length ? freq[binIdx] / 255 : 0.1;
+
+              const harmonic =
+                Math.sin(theta * lobes + phase) * 0.6 +
+                Math.cos(theta * (lobes + 2) - phase * 1.4) * 0.4;
+
+              const r = baseR * (1 + harmonic * morph * (0.35 + amp * 1.15));
+              const x = cx + Math.cos(theta) * r;
+              const y = cy + Math.sin(theta) * r;
+
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.stroke();
+          }
           ctx.restore();
         },
       },
