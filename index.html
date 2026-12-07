@@ -995,6 +995,10 @@
         rows: 42,
         dynamicDotCount: false,
         dotDriftSpeed: 0.35,
+        dotBarsOverlay: true,
+        dotBarsHeight: 0.55,
+        dotBarsOpacity: 0.78,
+        dotBarsSmoothing: 0.72,
         scrollSpeed: 0.55,
         pastelShiftSpeed: 0.25,
         sensitivity: 1.0,
@@ -1016,10 +1020,15 @@
             { value: 'photo', label: 'Photo Dot Silhouette' },
           ],
         },
+        { key: 'customImagesUpload', label: 'Upload Roll Images (Up to 24)', type: 'imageUpload', maxFiles: 24 },
         { key: 'cols', label: 'Dot Columns', type: 'range', min: 24, max: 220, step: 4 },
         { key: 'rows', label: 'Dot Rows', type: 'range', min: 8, max: 80, step: 2 },
         { key: 'dynamicDotCount', label: 'Slow Dot Count Drift', type: 'checkbox' },
         { key: 'dotDriftSpeed', label: 'Dot Count Drift Speed', type: 'range', min: 0.1, max: 1.5, step: 0.05 },
+        { key: 'dotBarsOverlay', label: 'Dot Spectrum Bars', type: 'checkbox' },
+        { key: 'dotBarsHeight', label: 'Dot Bars Max Height', type: 'range', min: 0.2, max: 0.95, step: 0.05 },
+        { key: 'dotBarsOpacity', label: 'Dot Bars Intensity', type: 'range', min: 0.2, max: 1.0, step: 0.05 },
+        { key: 'dotBarsSmoothing', label: 'Dot Bars Smoothing', type: 'range', min: 0, max: 0.95, step: 0.05 },
         { key: 'scrollSpeed', label: 'Drift Speed (R → L)', type: 'range', min: 0.05, max: 2.0, step: 0.05 },
         { key: 'pastelShiftSpeed', label: 'Pastel Hue Shift', type: 'range', min: 0, max: 1.5, step: 0.05 },
         { key: 'sensitivity', label: 'Audio Reactivity', type: 'range', min: 0.4, max: 2.2, step: 0.1 },
@@ -1035,17 +1044,13 @@
         const baseCols = Math.max(12, Number(params.cols) || 112);
         const baseRows = Math.max(4, Number(params.rows) || 42);
 
-        // Smoothly interpolate toward periodic random column (<=220) and row (<=80) targets
         let cols = baseCols;
         let rows = baseRows;
         if (params.dynamicDotCount) {
           const driftSpeed = Math.max(0.05, Number(params.dotDriftSpeed) || 0.35);
-          // Slower cycle period (~14s at default speed) for calm, unhurried changes
-          const stepSec = 4.9 / driftSpeed;
           const scaledTime = time * driftSpeed;
           const stepIdx = Math.floor(scaledTime / 4.9);
           const stepFrac = (scaledTime - stepIdx * 4.9) / 4.9;
-          // Smoother quintic interpolation (smootherstep) to avoid abrupt start/end jitter
           const ease = stepFrac * stepFrac * stepFrac * (stepFrac * (stepFrac * 6 - 15) + 10);
 
           const hashTarget = (idx, salt, minV, maxV) => {
@@ -1063,7 +1068,6 @@
           const exactRows = prevRows + (nextRows - prevRows) * ease;
           cols = Math.max(24, Math.min(220, Math.round(exactCols)));
           rows = Math.max(8, Math.min(80, Math.round(exactRows)));
-          state.lastActiveDotGrid = `${cols}×${rows}`;
         }
 
         const scrollSpeed = Number(params.scrollSpeed) ?? 0.55;
@@ -1072,7 +1076,6 @@
         const len = freq && freq.length ? freq.length : 512;
         const usableBins = Math.max(1, Math.floor(len * 0.72));
 
-        // Lazily load multiple free-to-use Unsplash photos and sample their luminance into grids
         if (mode === 'photo' && !state.photoSilhouette.initialized && !state.photoSilhouette.loading) {
           state.photoSilhouette.loading = true;
           state.photoSilhouette.initialized = true;
@@ -1128,7 +1131,6 @@
             });
         }
 
-        // Smoothly rotating base pastel hue over time
         const baseHue = (time * pastelSpeed * 32) % 360;
 
         ctx.fillStyle = bg;
@@ -1168,7 +1170,6 @@
           ctx.restore();
         }
 
-        // Positive drift phase moves silhouette & wave patterns right-to-left
         const driftPhase = time * scrollSpeed * 0.35;
         const cellPitch = Math.min(fieldW / cols, fieldH / rows);
         const uniformRadius = Math.max(0.85, cellPitch * 0.24);
@@ -1225,7 +1226,6 @@
                 const winX = (c % 3) === 1;
                 const winY = (r % 3) === 1;
                 const litWindow = winX && winY && (((bSlot + r + c) % 5) === 0);
-                // Rooftop rim highlight + lit interior windows
                 const isRoof = rowFrac < skylineTop + 0.045;
                 silhouetteStrength = litWindow ? 1.0 : (isRoof ? 0.92 : 0.76);
               }
@@ -1237,9 +1237,10 @@
                 silhouetteStrength = rowFrac < peakLine + 0.085 ? 0.98 : 0.68;
               }
             } else if (mode === 'photo') {
-              const slides = state.photoSilhouette.slides || [];
+              const customSlides = state.photoSilhouette.customSlides || [];
+              const defaultSlides = state.photoSilhouette.slides || [];
+              const slides = customSlides.length > 0 ? customSlides : defaultSlides;
               if (slides.length > 0) {
-                // Cycle through loaded photos every 10 seconds with a long 4-second smooth crossfade
                 const cyclePeriod = 10.0;
                 const fadeDuration = 4.0;
                 const slotFloat = time / cyclePeriod;
@@ -1251,13 +1252,10 @@
                   : 0;
                 const blend = rawBlend * rawBlend * (3 - 2 * rawBlend);
 
-                // Subtle audio-reactive wave ripple while wrapping seamlessly horizontally
                 const rippleX = Math.sin(rowFrac * Math.PI * 3 + time * 1.6) * 0.004 * amp * sens;
                 const rippleY = Math.cos((colFrac + driftPhase) * Math.PI * 4 - time * 1.9) * 0.008 * bass * sens;
                 const wrappedU = (((colFrac + driftPhase + rippleX) % 1) + 1) % 1;
                 const warpedRowFrac = Math.min(0.999, Math.max(0, rowFrac + rippleY));
-
-                // Mirror-fold U around 0.5 so left and right edges meet continuously without a seam
                 const seamlessU = wrappedU <= 0.5 ? wrappedU * 2 : (1 - wrappedU) * 2;
 
                 const sampleSlide = (slide) => {
@@ -1273,7 +1271,6 @@
                 const pulseWave = 0.88 + 0.12 * Math.sin(time * 2.4 + colFrac * 6.0 + rowFrac * 4.0);
                 silhouetteStrength = Math.min(1.0, Math.max(0.03, lumVal * (0.82 + amp * 0.42 * sens) * pulseWave));
               } else {
-                // Smooth fallback wave while photos load or if network blocks external images
                 const fallbackWave = 0.5 + 0.5 * Math.sin((colFrac + driftPhase) * Math.PI * 4 + rowFrac * 5);
                 silhouetteStrength = 0.14 + fallbackWave * (0.45 + amp * 0.45 * sens);
               }
@@ -1299,7 +1296,6 @@
             const saturation = 76 + Math.round(energy * 18);
             const lightness = 76 + Math.round(energy * 16);
 
-            // Soft pastel halo behind bright silhouette points without altering dot radius
             if (!isHighDensity && energy > 0.6) {
               ctx.fillStyle = `hsla(${dotHue.toFixed(1)}, ${saturation}%, ${lightness}%, ${(energy * 0.24).toFixed(3)})`;
               ctx.beginPath();
@@ -1315,6 +1311,70 @@
           }
         }
 
+        // Overlay vertical columns of dots acting as audio-reactive spectrum bars from the bottom of the matrix
+        if (params.dotBarsOverlay !== false) {
+          const barMaxFrac = Math.max(0.15, Math.min(0.98, Number(params.dotBarsHeight) ?? 0.55));
+          const barIntensity = Math.max(0.1, Math.min(1.0, Number(params.dotBarsOpacity) ?? 0.78));
+          const smoothing = Math.max(0, Math.min(0.95, Number(params.dotBarsSmoothing) ?? 0.72));
+          const barRadius = Math.max(1.05, uniformRadius * 1.18);
+          const barStepY = Math.max(barRadius * 2.5, fieldH / Math.max(12, rows));
+
+          // Persist per-column smoothed heights across frames and time steps (including offline exports)
+          const barState = state.dotBarHeights;
+          const timeDelta = Math.max(0, time - barState.lastTime);
+          const isSequentialFrame = timeDelta > 0 && timeDelta < 0.5;
+          if (!isSequentialFrame || barState.values.length !== cols) {
+            barState.values = new Float32Array(cols);
+          }
+          barState.lastTime = time;
+
+          for (let c = 0; c < cols; c++) {
+            const colFrac = cols === 1 ? 0.5 : c / (cols - 1);
+            const x = padX + colFrac * fieldW;
+            const binIdx = Math.min(usableBins - 1, Math.floor(colFrac * usableBins));
+            const rawAmp = freq && freq.length ? freq[binIdx] / 255 : 0.16;
+
+            const subtleWave = 0.08 + 0.05 * Math.sin(time * 2.1 + c * 0.28);
+            const targetNorm = Math.min(1, Math.max(subtleWave, rawAmp * sens));
+
+            // Frame-rate-aware exponential smoothing so rising and falling feel fluid and less jumpy
+            const prevNorm = barState.values[c] || targetNorm;
+            const frameScale = isSequentialFrame ? Math.pow(smoothing, timeDelta * 60) : smoothing;
+            const barNorm = isSequentialFrame
+              ? prevNorm * frameScale + targetNorm * (1 - frameScale)
+              : targetNorm;
+            barState.values[c] = barNorm;
+
+            const barPixelH = Math.max(barStepY, barNorm * fieldH * barMaxFrac);
+            const activeDotCount = Math.max(1, Math.floor(barPixelH / barStepY));
+
+            for (let d = 0; d < activeDotCount; d++) {
+              const stepFrac = d / Math.max(1, activeDotCount);
+              const dotY = topPad + fieldH - d * barStepY;
+              if (dotY < topPad - barRadius * 2) break;
+
+              const isPeakDot = d === activeDotCount - 1 && barNorm > 0.22;
+              const barHue = (baseHue + colFrac * 95 + stepFrac * 35) % 360;
+              const sat = isPeakDot ? 92 : 82;
+              const lit = isPeakDot ? 90 : Math.min(92, 74 + Math.round(stepFrac * 14));
+              const alpha = barIntensity * (0.45 + stepFrac * 0.52) * (isPeakDot ? 1.0 : 0.9);
+
+              if (isPeakDot) {
+                ctx.fillStyle = `hsla(${barHue.toFixed(1)}, 95%, 85%, ${(barIntensity * 0.28).toFixed(3)})`;
+                ctx.beginPath();
+                ctx.arc(x, dotY, barRadius * 2.1, 0, Math.PI * 2);
+                ctx.fill();
+              }
+
+              ctx.fillStyle = `hsl(${barHue.toFixed(1)}, ${sat}%, ${lit}%)`;
+              ctx.globalAlpha = Math.max(0.08, Math.min(0.98, alpha));
+              ctx.beginPath();
+              ctx.arc(x, dotY, barRadius * (isPeakDot ? 1.15 : 1.0), 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+
         ctx.restore();
       },
     };
@@ -1327,8 +1387,14 @@
       paramsByVisualiser: {},
       photoSilhouette: {
         slides: [],
+        customSlides: [],
+        customNames: [],
         initialized: false,
         loading: false,
+      },
+      dotBarHeights: {
+        values: new Float32Array(0),
+        lastTime: -1,
       },
       stageMotion: {
         slowDrift: true,
@@ -1415,6 +1481,73 @@
 
     function getActiveParams() {
       return state.paramsByVisualiser[state.activeVisualiserId] || {};
+    }
+
+    // Converts an HTMLImageElement or ImageBitmap into a normalized luminance slide
+    function sampleImageToSlide(imgSource, sW = 240, sH = 135) {
+      const pCanvas = document.createElement('canvas');
+      pCanvas.width = sW;
+      pCanvas.height = sH;
+      const pCtx = pCanvas.getContext('2d');
+      pCtx.clearRect(0, 0, sW, sH);
+      pCtx.drawImage(imgSource, 0, 0, sW, sH);
+      const px = pCtx.getImageData(0, 0, sW, sH).data;
+      const lum = new Float32Array(sW * sH);
+      for (let i = 0; i < sW * sH; i++) {
+        const r = px[i * 4];
+        const g = px[i * 4 + 1];
+        const b = px[i * 4 + 2];
+        const rawL = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        lum[i] = Math.pow(Math.min(1, Math.max(0, (rawL - 0.1) / 0.78)), 1.15);
+      }
+      return { data: lum, width: sW, height: sH };
+    }
+
+    async function handleCustomSilhouetteUpload(fileList, maxFiles = 24, onDone = null) {
+      const files = Array.from(fileList || [])
+        .filter((f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name))
+        .slice(0, maxFiles);
+
+      if (!files.length) return;
+
+      const parsed = [];
+      for (const file of files) {
+        const objUrl = URL.createObjectURL(file);
+        try {
+          const slide = await new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+              try {
+                resolve(sampleImageToSlide(img));
+              } catch (_) {
+                resolve(null);
+              } finally {
+                URL.revokeObjectURL(objUrl);
+              }
+            };
+            img.onerror = () => {
+              URL.revokeObjectURL(objUrl);
+              resolve(null);
+            };
+            img.src = objUrl;
+          });
+          if (slide) {
+            parsed.push({ slide, name: file.name });
+          }
+        } catch (_) {
+          URL.revokeObjectURL(objUrl);
+        }
+      }
+
+      if (parsed.length > 0) {
+        state.photoSilhouette.customSlides = parsed.map((p) => p.slide);
+        state.photoSilhouette.customNames = parsed.map((p) => p.name);
+        if (state.paramsByVisualiser.scrollingSilhouetteMatrix) {
+          state.paramsByVisualiser.scrollingSilhouetteMatrix.sceneMode = 'photo';
+        }
+        renderDynamicControls();
+      }
+      if (typeof onDone === 'function') onDone();
     }
 
     function populateVisualiserDropdown() {
@@ -1520,6 +1653,61 @@
           });
 
           wrapper.append(label, select);
+        } else if (ctrl.type === 'imageUpload') {
+          wrapper.className = 'space-y-1.5';
+          const topRow = document.createElement('div');
+          topRow.className = 'flex items-center justify-between text-xs';
+
+          const label = document.createElement('span');
+          label.className = 'font-medium text-slate-300';
+          label.textContent = ctrl.label;
+
+          const countBadge = document.createElement('span');
+          countBadge.className = 'font-mono text-[11px] text-indigo-300';
+          const customCount = (state.photoSilhouette.customSlides || []).length;
+          countBadge.textContent = customCount > 0 ? `${customCount} loaded` : 'Default 4';
+
+          const btnRow = document.createElement('div');
+          btnRow.className = 'flex items-center gap-2';
+
+          const fileInput = document.createElement('input');
+          fileInput.type = 'file';
+          fileInput.accept = 'image/*';
+          fileInput.multiple = true;
+          fileInput.className = 'hidden';
+
+          const pickBtn = document.createElement('button');
+          pickBtn.type = 'button';
+          pickBtn.className = 'flex-1 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 px-3 py-2 transition text-center cursor-pointer';
+          pickBtn.textContent = customCount > 0 ? 'Replace Images…' : 'Choose Images…';
+          pickBtn.addEventListener('click', () => fileInput.click());
+
+          fileInput.addEventListener('change', async (e) => {
+            pickBtn.disabled = true;
+            pickBtn.textContent = 'Loading…';
+            await handleCustomSilhouetteUpload(e.target.files, ctrl.maxFiles || 24, () => {
+              pickBtn.disabled = false;
+            });
+            e.target.value = '';
+          });
+
+          btnRow.appendChild(pickBtn);
+
+          if (customCount > 0) {
+            const clearBtn = document.createElement('button');
+            clearBtn.type = 'button';
+            clearBtn.className = 'rounded-xl bg-slate-800/80 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-500/40 text-xs text-slate-300 hover:text-rose-200 px-2.5 py-2 transition';
+            clearBtn.textContent = 'Clear';
+            clearBtn.addEventListener('click', () => {
+              state.photoSilhouette.customSlides = [];
+              state.photoSilhouette.customNames = [];
+              renderDynamicControls();
+            });
+            btnRow.appendChild(clearBtn);
+          }
+
+          topRow.append(label, countBadge);
+          wrapper.append(topRow, fileInput, btnRow);
         } else {
           wrapper.className = 'space-y-1';
           const topRow = document.createElement('div');
