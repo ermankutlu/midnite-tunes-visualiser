@@ -1,0 +1,1775 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SonicCanvas Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased selection:bg-indigo-500/30 min-h-screen flex flex-col overflow-x-hidden">
+  <!-- Top Navigation & Transport Bar -->
+  <header class="border-b border-slate-800/80 bg-slate-900/80 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-semibold tracking-tight text-white">SonicCanvas Studio</h1>
+          <p class="text-xs text-slate-400 hidden sm:block">16:9 Modular Music Visualiser &amp; Offline Video Exporter</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <label class="cursor-pointer inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs sm:text-sm font-medium border border-slate-700 transition">
+          <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span>Upload Audio</span>
+          <input id="audio-file-input" type="file" accept="audio/*" multiple class="hidden" />
+        </label>
+
+        <button id="demo-track-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-medium border border-slate-700 transition">
+          <svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+          <span>Demo Track</span>
+        </button>
+
+        <button id="open-export-modal-btn" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white text-xs sm:text-sm font-semibold shadow-lg shadow-indigo-600/25 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+          <span>Export Video</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+    <!-- Left / Center: 16:9 Stage + Transport + Playlist -->
+    <section class="lg:col-span-8 xl:col-span-9 flex flex-col gap-4">
+      <!-- 16:9 Visualiser Stage -->
+      <div id="drop-zone" class="relative w-full aspect-video rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 shadow-2xl group">
+        <canvas id="visualiser-canvas" class="w-full h-full block"></canvas>
+
+        <!-- Drop / Empty Overlay -->
+        <div id="stage-overlay" class="absolute inset-0 bg-slate-950/75 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center transition-opacity">
+          <div class="w-14 h-14 rounded-2xl bg-indigo-500/15 border border-indigo-400/30 flex items-center justify-center mb-3">
+            <svg class="w-7 h-7 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" />
+            </svg>
+          </div>
+          <p class="text-sm sm:text-base font-medium text-white">Drop audio file(s) here or click <strong>Demo Track</strong></p>
+          <p class="text-xs text-slate-400 mt-1">Supports MP3, WAV, OGG, FLAC, M4A • Exported in 16:9 widescreen</p>
+        </div>
+
+        <!-- Track Title Pill -->
+        <div class="absolute top-3 left-3 px-3 py-1.5 rounded-full bg-slate-950/70 backdrop-blur border border-white/10 text-xs font-medium text-slate-200 flex items-center gap-2">
+          <span id="status-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+          <span id="current-track-label">No track loaded</span>
+        </div>
+      </div>
+
+      <!-- Playback Controls Bar -->
+      <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 flex flex-col gap-3">
+        <div class="flex items-center gap-3">
+          <button id="play-pause-btn" type="button" class="w-11 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:pointer-events-none text-white flex items-center justify-center shrink-0 transition" disabled>
+            <svg id="play-icon" class="w-5 h-5 translate-x-0.5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+            <svg id="pause-icon" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M6 5h4v14H6zm8 0h4v14h-4z" />
+            </svg>
+          </button>
+
+          <div class="flex-1 flex flex-col gap-1">
+            <input id="seek-slider" type="range" min="0" max="100" value="0" step="0.1" class="w-full accent-indigo-500 cursor-pointer" disabled />
+            <div class="flex justify-between text-[11px] font-mono text-slate-400">
+              <span id="current-time-label">0:00</span>
+              <span id="duration-time-label">0:00</span>
+            </div>
+          </div>
+
+          <div class="hidden sm:flex items-center gap-2 w-28">
+            <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+            </svg>
+            <input id="volume-slider" type="range" min="0" max="1" step="0.01" value="0.85" class="w-full accent-indigo-500 cursor-pointer" />
+          </div>
+        </div>
+
+        <!-- Uploaded Queue -->
+        <div id="playlist-section" class="border-t border-slate-800/80 pt-3 hidden">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Uploaded Tracks</span>
+            <button id="clear-playlist-btn" type="button" class="text-xs text-slate-400 hover:text-rose-400 transition">Clear</button>
+          </div>
+          <ul id="playlist-list" class="space-y-1 max-h-36 overflow-y-auto pr-1"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: Visualiser Picker & Dynamic Controls -->
+    <aside class="lg:col-span-4 xl:col-span-3 rounded-2xl bg-slate-900/90 border border-slate-800 p-4 flex flex-col gap-4">
+      <div>
+        <label for="visualiser-select" class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+          Visualiser Preset
+        </label>
+        <select id="visualiser-select" class="w-full rounded-xl bg-slate-800 border border-slate-700 text-slate-100 text-sm px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </select>
+        <p id="visualiser-description" class="text-xs text-slate-400 mt-2 leading-relaxed"></p>
+      </div>
+
+      <div class="border-t border-slate-800 pt-4">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Customise</h2>
+          <button id="reset-params-btn" type="button" class="text-xs text-indigo-400 hover:text-indigo-300 transition">Reset</button>
+        </div>
+        <div id="dynamic-controls" class="space-y-4"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Export Modal -->
+  <div id="export-modal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="w-full max-w-2xl rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-semibold text-white">Export 16:9 Video</h3>
+          <p class="text-xs text-slate-400">Offline frame-by-frame MP4 rendering with audio</p>
+        </div>
+        <button id="close-export-modal-btn" type="button" class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="export-resolution-select" class="block text-xs font-medium text-slate-400 mb-1">Resolution (16:9)</label>
+            <select id="export-resolution-select" class="w-full rounded-xl bg-slate-800 border border-slate-700 text-sm px-3 py-2 text-white">
+              <option value="1280x720">1280 × 720 (HD)</option>
+              <option value="1920x1080" selected>1920 × 1080 (Full HD)</option>
+            </select>
+          </div>
+          <div>
+            <label for="export-fps-select" class="block text-xs font-medium text-slate-400 mb-1">Frame Rate</label>
+            <select id="export-fps-select" class="w-full rounded-xl bg-slate-800 border border-slate-700 text-sm px-3 py-2 text-white">
+              <option value="30">30 FPS</option>
+              <option value="60" selected>60 FPS</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Render Preview Canvas -->
+        <div class="relative w-full aspect-video rounded-xl overflow-hidden bg-slate-950 border border-slate-800">
+          <canvas id="render-preview-canvas" class="w-full h-full block"></canvas>
+          <div class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-md bg-slate-950/80 border border-white/10 text-[11px] font-mono text-indigo-300" id="render-stage-badge">
+            READY
+          </div>
+          <div class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-md bg-slate-950/80 border border-white/10 text-[11px] font-mono text-emerald-300" id="render-speed-badge">
+            --x
+          </div>
+        </div>
+
+        <!-- Progress Bar & Telemetry -->
+        <div class="space-y-1.5">
+          <div class="flex justify-between text-xs text-slate-300">
+            <span id="render-frame-counter">Select an export mode below to begin.</span>
+            <span id="render-percent-text" class="font-mono text-slate-400">0%</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+            <div id="render-progress-bar" class="h-full w-0 bg-gradient-to-r from-indigo-500 to-purple-500 transition-all duration-150"></div>
+          </div>
+          <div class="flex justify-between text-[11px] font-mono text-slate-400">
+            <span id="render-elapsed-text">Elapsed: 0.0s</span>
+            <span id="render-eta-text">ETA: --</span>
+          </div>
+        </div>
+
+        <!-- Feedback / Status Banner -->
+        <div id="export-message-box" class="hidden rounded-xl px-3.5 py-2.5 text-xs border"></div>
+
+        <!-- Action Buttons -->
+        <div class="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+          <button id="record-live-btn" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-medium text-slate-200 transition">
+            Record Live (Real-Time Fallback)
+          </button>
+          <button id="cancel-render-btn" type="button" class="hidden px-4 py-2.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-xs sm:text-sm font-medium text-rose-300 transition">
+            Cancel
+          </button>
+          <button id="start-offline-render-btn" type="button" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition">
+            Fast Offline MP4 Export
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    // =========================================================================
+    // 1. MODULAR VISUALISER REGISTRY
+    // Add new visualisers by appending an entry to VISUALISERS with:
+    // id, name, description, defaults, controls[], render(ctx, width, height, data, params, time)
+    // =========================================================================
+    const VISUALISERS = {
+      classicBars: {
+        id: 'classicBars',
+        name: 'Classic Frequency Bars',
+        description: 'Crisp vertical spectrum bars driven by frequency bins with optional peak glow and mirror symmetry.',
+        defaults: {
+          barCount: 64,
+          barGap: 4,
+          cornerRadius: 8,
+          sensitivity: 1.0,
+          mirror: false,
+          primaryColor: '#6366f1',
+          secondaryColor: '#ec4899',
+          bgColor: '#090d16',
+          glow: true,
+        },
+        controls: [
+          { key: 'barCount', label: 'Bar Count', type: 'range', min: 16, max: 128, step: 4 },
+          { key: 'barGap', label: 'Bar Spacing', type: 'range', min: 0, max: 14, step: 1 },
+          { key: 'cornerRadius', label: 'Corner Radius', type: 'range', min: 0, max: 20, step: 1 },
+          { key: 'sensitivity', label: 'Sensitivity', type: 'range', min: 0.4, max: 2.0, step: 0.1 },
+          { key: 'primaryColor', label: 'Primary Color', type: 'color' },
+          { key: 'secondaryColor', label: 'Accent Color', type: 'color' },
+          { key: 'bgColor', label: 'Background', type: 'color' },
+          { key: 'mirror', label: 'Mirror Symmetry', type: 'checkbox' },
+          { key: 'glow', label: 'Glow Effect', type: 'checkbox' },
+        ],
+        render(ctx, width, height, { freq }, params) {
+          ctx.fillStyle = params.bgColor;
+          ctx.fillRect(0, 0, width, height);
+
+          const count = Math.max(8, Number(params.barCount) || 64);
+          const gap = Math.max(0, Number(params.barGap) || 0);
+          const sens = Number(params.sensitivity) || 1.0;
+          const maxRadius = Number(params.cornerRadius) ?? 8;
+          const padX = Math.round(width * 0.06);
+          const padY = Math.round(height * 0.12);
+          const usableW = Math.max(10, width - padX * 2);
+          const usableH = Math.max(10, height - padY * 2);
+          const barW = Math.max(2, (usableW - gap * (count - 1)) / count);
+
+          const grad = ctx.createLinearGradient(0, padY + usableH, 0, padY);
+          grad.addColorStop(0, params.primaryColor);
+          grad.addColorStop(1, params.secondaryColor);
+
+          ctx.save();
+          if (params.glow) {
+            ctx.shadowColor = params.secondaryColor;
+            ctx.shadowBlur = Math.round(width * 0.012);
+          }
+          ctx.fillStyle = grad;
+
+          const usableBins = Math.max(1, Math.floor((freq ? freq.length : 128) * 0.75));
+          const halfCount = params.mirror ? Math.ceil(count / 2) : count;
+
+          for (let i = 0; i < halfCount; i++) {
+            const binIdx = Math.min(usableBins - 1, Math.floor((i / halfCount) * usableBins));
+            const rawNorm = freq && freq.length ? freq[binIdx] / 255 : 0.08;
+            const norm = Math.max(0, Math.min(1, rawNorm * sens));
+            const h = Math.max(4, norm * usableH);
+            const r = Math.min(barW / 2, maxRadius);
+
+            if (params.mirror) {
+              const leftIdx = halfCount - 1 - i;
+              const rightIdx = count - 1 - leftIdx;
+              const xLeft = padX + leftIdx * (barW + gap);
+              const xRight = padX + rightIdx * (barW + gap);
+              const y = height - padY - h;
+
+              ctx.beginPath();
+              ctx.roundRect(xLeft, y, barW, h, [r, r, 0, 0]);
+              ctx.fill();
+
+              if (xRight !== xLeft) {
+                ctx.beginPath();
+                ctx.roundRect(xRight, y, barW, h, [r, r, 0, 0]);
+                ctx.fill();
+              }
+            } else {
+              const x = padX + i * (barW + gap);
+              const y = height - padY - h;
+
+              ctx.beginPath();
+              ctx.roundRect(x, y, barW, h, [r, r, 0, 0]);
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+        },
+      },
+
+      radialRing: {
+        id: 'radialRing',
+        name: 'Neon Radial Ring',
+        description: 'Circular audio-reactive spokes around a pulsing core ring with optional outer halo.',
+        defaults: {
+          spokes: 96,
+          radiusScale: 0.22,
+          spokeLengthScale: 0.24,
+          rotationSpeed: 0.25,
+          ringColor: '#38bdf8',
+          spokeColor: '#a855f7',
+          bgColor: '#070b14',
+          outerHalo: true,
+        },
+        controls: [
+          { key: 'spokes', label: 'Spoke Count', type: 'range', min: 24, max: 180, step: 6 },
+          { key: 'radiusScale', label: 'Core Radius', type: 'range', min: 0.12, max: 0.34, step: 0.01 },
+          { key: 'spokeLengthScale', label: 'Spoke Reach', type: 'range', min: 0.08, max: 0.36, step: 0.01 },
+          { key: 'rotationSpeed', label: 'Spin Speed', type: 'range', min: -1.5, max: 1.5, step: 0.05 },
+          { key: 'ringColor', label: 'Core Ring Color', type: 'color' },
+          { key: 'spokeColor', label: 'Spoke Color', type: 'color' },
+          { key: 'bgColor', label: 'Background', type: 'color' },
+          { key: 'outerHalo', label: 'Outer Halo Ring', type: 'checkbox' },
+        ],
+        render(ctx, width, height, { freq }, params, time = 0) {
+          ctx.fillStyle = params.bgColor;
+          ctx.fillRect(0, 0, width, height);
+
+          const cx = width / 2;
+          const cy = height / 2;
+          const minDim = Math.min(width, height);
+          const baseRadius = minDim * (Number(params.radiusScale) || 0.22);
+          const maxSpokeLen = minDim * (Number(params.spokeLengthScale) || 0.24);
+          const spinSpeed = Number(params.rotationSpeed) ?? 0.25;
+          const spokes = Math.max(12, Number(params.spokes) || 96);
+
+          let bassSum = 0;
+          const bassBins = Math.min(16, freq ? freq.length : 16);
+          for (let b = 0; b < bassBins; b++) bassSum += (freq ? freq[b] : 0) / 255;
+          const bassAvg = bassBins > 0 ? bassSum / bassBins : 0;
+          const pulsedRadius = baseRadius * (1 + bassAvg * 0.14);
+
+          ctx.save();
+          ctx.strokeStyle = params.spokeColor;
+          ctx.lineWidth = Math.max(2, (minDim / spokes) * 0.65);
+          ctx.lineCap = 'round';
+
+          for (let i = 0; i < spokes; i++) {
+            const angle = (i / spokes) * Math.PI * 2 + time * spinSpeed;
+            const binIdx = Math.min((freq ? freq.length - 1 : 0), Math.floor((i / spokes) * (freq ? freq.length * 0.7 : 1)));
+            const amp = freq && freq.length ? freq[binIdx] / 255 : 0.05;
+            const len = Math.max(4, amp * maxSpokeLen);
+
+            const x1 = cx + Math.cos(angle) * pulsedRadius;
+            const y1 = cy + Math.sin(angle) * pulsedRadius;
+            const x2 = cx + Math.cos(angle) * (pulsedRadius + len);
+            const y2 = cy + Math.sin(angle) * (pulsedRadius + len);
+
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+          }
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, pulsedRadius, 0, Math.PI * 2);
+          ctx.strokeStyle = params.ringColor;
+          ctx.lineWidth = Math.max(3, minDim * 0.006);
+          ctx.stroke();
+
+          if (params.outerHalo) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, pulsedRadius + maxSpokeLen * (0.55 + bassAvg * 0.35), 0, Math.PI * 2);
+            ctx.strokeStyle = params.ringColor;
+            ctx.globalAlpha = 0.28;
+            ctx.lineWidth = Math.max(1.5, minDim * 0.0025);
+            ctx.stroke();
+          }
+          ctx.restore();
+        },
+      },
+
+      oscilloscopeWave: {
+        id: 'oscilloscopeWave',
+        name: 'Oscilloscope Wave',
+        description: 'Smooth time-domain waveform ribbon across the 16:9 frame with optional dual harmonic overlay.',
+        defaults: {
+          waveColor: '#22d3ee',
+          secondaryWaveColor: '#818cf8',
+          bgColor: '#060a12',
+          lineWidth: 4,
+          amplitude: 0.36,
+          showBaseline: true,
+          dualLayer: true,
+        },
+        controls: [
+          { key: 'amplitude', label: 'Wave Height', type: 'range', min: 0.1, max: 0.48, step: 0.02 },
+          { key: 'lineWidth', label: 'Stroke Weight', type: 'range', min: 1, max: 12, step: 1 },
+          { key: 'waveColor', label: 'Waveform Color', type: 'color' },
+          { key: 'secondaryWaveColor', label: 'Secondary Layer Color', type: 'color' },
+          { key: 'bgColor', label: 'Background', type: 'color' },
+          { key: 'showBaseline', label: 'Center Baseline', type: 'checkbox' },
+          { key: 'dualLayer', label: 'Dual Harmonic Layer', type: 'checkbox' },
+        ],
+        render(ctx, width, height, { wave }, params) {
+          ctx.fillStyle = params.bgColor;
+          ctx.fillRect(0, 0, width, height);
+
+          const midY = height / 2;
+          const ampScale = height * (Number(params.amplitude) || 0.36);
+          const strokeW = Number(params.lineWidth) || 4;
+          const samples = wave && wave.length ? wave.length : 128;
+
+          ctx.save();
+          if (params.showBaseline !== false) {
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, midY);
+            ctx.lineTo(width, midY);
+            ctx.stroke();
+          }
+
+          if (params.dualLayer) {
+            ctx.strokeStyle = params.secondaryWaveColor || '#818cf8';
+            ctx.globalAlpha = 0.45;
+            ctx.lineWidth = Math.max(1, strokeW * 0.65);
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            for (let i = 0; i < samples; i++) {
+              const x = (i / (samples - 1)) * width;
+              const v = wave && wave.length ? wave[(i * 2) % wave.length] : 0;
+              const y = midY + v * ampScale * 0.65;
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+          }
+
+          ctx.strokeStyle = params.waveColor;
+          ctx.lineWidth = strokeW;
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+
+          for (let i = 0; i < samples; i++) {
+            const x = (i / (samples - 1)) * width;
+            const v = wave && wave.length ? wave[i] : 0;
+            const y = midY + v * ampScale;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+          ctx.restore();
+        },
+      },
+
+      halftoneSingingFace: {
+        id: 'halftoneSingingFace',
+        name: 'Halftone Singing Face',
+        description: 'Procedural 3D halftone dot portrait that opens its mouth, raises its brows, and pulses to vocal & bass frequencies.',
+        defaults: {
+          gridCols: 68,
+          dotScale: 1.05,
+          vocalSensitivity: 1.25,
+          headBob: 0.45,
+          primaryDotColor: '#f8fafc',
+          accentDotColor: '#818cf8',
+          bgColor: '#06080f',
+          vocalGlow: true,
+        },
+        controls: [
+          { key: 'gridCols', label: 'Dot Density (Columns)', type: 'range', min: 36, max: 104, step: 4 },
+          { key: 'dotScale', label: 'Dot Size Scale', type: 'range', min: 0.5, max: 1.6, step: 0.05 },
+          { key: 'vocalSensitivity', label: 'Singing Sensitivity', type: 'range', min: 0.5, max: 2.2, step: 0.05 },
+          { key: 'headBob', label: 'Bass Head Movement', type: 'range', min: 0, max: 1.2, step: 0.05 },
+          { key: 'primaryDotColor', label: 'Highlight Dot Color', type: 'color' },
+          { key: 'accentDotColor', label: 'Vocal / Shadow Tint', type: 'color' },
+          { key: 'bgColor', label: 'Background', type: 'color' },
+          { key: 'vocalGlow', label: 'Vocal Aura Glow', type: 'checkbox' },
+        ],
+        render(ctx, width, height, { freq }, params, time = 0) {
+          ctx.fillStyle = params.bgColor || '#06080f';
+          ctx.fillRect(0, 0, width, height);
+
+          // Extract frequency bands: sub-bass (head bob), vocal mid-range (mouth opening), presence (brows/eyes)
+          const len = freq && freq.length ? freq.length : 512;
+          let bassSum = 0;
+          const bassEnd = Math.min(len, 14);
+          for (let i = 1; i < bassEnd; i++) bassSum += freq[i] / 255;
+          const bass = bassEnd > 1 ? bassSum / (bassEnd - 1) : 0;
+
+          let vocalSum = 0;
+          const vStart = Math.min(len - 1, 14);
+          const vEnd = Math.min(len, 95);
+          for (let i = vStart; i < vEnd; i++) vocalSum += freq[i] / 255;
+          const rawVocal = vEnd > vStart ? vocalSum / (vEnd - vStart) : 0;
+
+          let highSum = 0;
+          const hStart = Math.min(len - 1, 95);
+          const hEnd = Math.min(len, 220);
+          for (let i = hStart; i < hEnd; i++) highSum += freq[i] / 255;
+          const highs = hEnd > hStart ? highSum / (hEnd - hStart) : 0;
+
+          const sens = Number(params.vocalSensitivity) || 1.25;
+          const mouthOpen = Math.min(1, Math.pow(rawVocal * sens, 1.15));
+          const mouthWide = Math.min(1, highs * sens * 1.1);
+          const bobAmount = Number(params.headBob) ?? 0.45;
+
+          // Subtle head tilt and vertical bounce synced to beat & time
+          const tiltAngle = Math.sin(time * 1.7) * 0.045 * (0.4 + bass * bobAmount);
+          const bobY = (bass - 0.35) * height * 0.035 * bobAmount;
+          const bobX = Math.cos(time * 1.15) * width * 0.008 * bobAmount;
+
+          const cols = Math.max(24, Number(params.gridCols) || 68);
+          const rows = Math.max(16, Math.round(cols * (height / width)));
+          const cellW = width / cols;
+          const cellH = height / rows;
+          const maxDotRadius = Math.min(cellW, cellH) * 0.46 * (Number(params.dotScale) || 1.05);
+
+          const cx = width * 0.5 + bobX;
+          const cy = height * 0.5 + bobY;
+          const faceRx = Math.min(width * 0.23, height * 0.36);
+          const faceRy = height * 0.43;
+          const cosT = Math.cos(-tiltAngle);
+          const sinT = Math.sin(-tiltAngle);
+
+          // Pre-parse primary & accent RGB for smooth color blending around the mouth/cheeks
+          const hexToRgb = (hex) => {
+            const clean = (hex || '#ffffff').replace('#', '');
+            const num = parseInt(clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean, 16);
+            return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+          };
+          const [r1, g1, b1] = hexToRgb(params.primaryDotColor || '#f8fafc');
+          const [r2, g2, b2] = hexToRgb(params.accentDotColor || '#818cf8');
+
+          const smoothstep = (e0, e1, x) => {
+            const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+            return t * t * (3 - 2 * t);
+          };
+          const gaussian2D = (x, y, mx, my, sx, sy) => {
+            const dx = (x - mx) / sx;
+            const dy = (y - my) / sy;
+            return Math.exp(-0.5 * (dx * dx + dy * dy));
+          };
+
+          ctx.save();
+          if (params.vocalGlow && mouthOpen > 0.12) {
+            ctx.shadowColor = params.accentDotColor || '#818cf8';
+            ctx.shadowBlur = Math.round(maxDotRadius * (1.2 + mouthOpen * 2.2));
+          }
+
+          // Jaw drops downward proportionally to vocal amplitude
+          const jawDrop = mouthOpen * 0.16;
+          const browLift = (mouthOpen * 0.035 + highs * 0.025);
+
+          for (let row = 0; row < rows; row++) {
+            // Hexagonal-like staggered rows for authentic halftone dot packing
+            const rowOffset = (row % 2) * 0.5 * cellW;
+            const py = (row + 0.5) * cellH;
+
+            for (let col = 0; col < cols; col++) {
+              const px = (col + 0.5) * cellW + rowOffset - cellW * 0.25;
+              const dxRaw = px - cx;
+              const dyRaw = py - cy;
+
+              // Transform into normalized head coordinates (-1..1)
+              const nx = (dxRaw * cosT - dyRaw * sinT) / faceRx;
+              const nyRaw = (dxRaw * sinT + dyRaw * cosT) / faceRy;
+
+              // Stretch lower face slightly when jaw opens
+              const jawStretchZone = smoothstep(0.1, 0.95, nyRaw);
+              const ny = nyRaw - jawDrop * jawStretchZone * 0.55;
+
+              // Sculpted oval silhouette (tapered chin, wider temples/cheekbones)
+              const chinTaper = ny > 0 ? 1 - 0.26 * Math.pow(Math.min(1.2, ny), 1.7) : 1 + 0.04 * (1 - ny * ny);
+              const radialDist = Math.hypot(nx / chinTaper, ny);
+
+              if (radialDist > 1.06) continue;
+
+              // Base 3D dome shading (lit from top-front with soft rim contour)
+              const zDome = Math.sqrt(Math.max(0, 1 - Math.min(1, radialDist * radialDist)));
+              const rimFade = 1 - smoothstep(0.86, 1.04, radialDist);
+
+              // Forehead, brow ridge, and cheekbones
+              const forehead = gaussian2D(nx, ny, 0, -0.44, 0.48, 0.24) * 0.28;
+              const cheekL = gaussian2D(nx, ny, -0.44, 0.08, 0.24, 0.22) * (0.24 + mouthOpen * 0.08);
+              const cheekR = gaussian2D(nx, ny, 0.44, 0.08, 0.24, 0.22) * (0.24 + mouthOpen * 0.08);
+
+              // Nose bridge, tip, and nostrils
+              const noseBridge = gaussian2D(nx, ny, 0, -0.04, 0.095, 0.22) * 0.34;
+              const noseTip = gaussian2D(nx, ny, 0, 0.14, 0.125, 0.085) * 0.44;
+              const noseShadow = gaussian2D(nx, ny, 0, 0.22, 0.17, 0.05) * 0.25;
+
+              // Eye sockets, eyelids, and pupils
+              const eyeY = -0.17;
+              const eyeSocketL = gaussian2D(nx, ny, -0.34, eyeY, 0.17, 0.11) * 0.46;
+              const eyeSocketR = gaussian2D(nx, ny, 0.34, eyeY, 0.17, 0.11) * 0.46;
+              const eyeballL = gaussian2D(nx, ny, -0.34, eyeY + 0.01, 0.095, 0.052) * 0.38;
+              const eyeballR = gaussian2D(nx, ny, 0.34, eyeY + 0.01, 0.095, 0.052) * 0.38;
+              const pupilL = gaussian2D(nx, ny, -0.34, eyeY + 0.01, 0.036, 0.036) * 0.62;
+              const pupilR = gaussian2D(nx, ny, 0.34, eyeY + 0.01, 0.036, 0.036) * 0.62;
+
+              // Expressive eyebrows that lift on vocal/high peaks
+              const browY = -0.31 - browLift;
+              const browArchL = Math.pow((nx + 0.34) / 0.2, 2) * 0.03;
+              const browArchR = Math.pow((nx - 0.34) / 0.2, 2) * 0.03;
+              const browL = gaussian2D(nx, ny, -0.34, browY + browArchL, 0.17, 0.026) * 0.45;
+              const browR = gaussian2D(nx, ny, 0.34, browY + browArchR, 0.17, 0.026) * 0.45;
+
+              // Dynamic Singing Mouth & Lips
+              const mouthCenterY = 0.41 + jawDrop * 0.22;
+              const mouthRx = 0.23 + mouthWide * 0.065 - mouthOpen * 0.025;
+              const mouthRy = 0.018 + mouthOpen * 0.145;
+              const mouthNormX = nx / mouthRx;
+              const mouthNormY = (ny - mouthCenterY) / mouthRy;
+              const mouthDist = Math.hypot(mouthNormX, mouthNormY);
+
+              // Dark oral cavity interior (dots shrink to near-zero inside open mouth)
+              const cavityMask = (1 - smoothstep(0.68, 1.02, mouthDist)) * smoothstep(0.05, 0.22, mouthOpen);
+
+              // Upper and lower lip highlights framing the mouth opening
+              const upperLipY = mouthCenterY - mouthRy * 0.85 - 0.022;
+              const lowerLipY = mouthCenterY + mouthRy * 0.92 + 0.028;
+              const upperLip = gaussian2D(nx, ny, 0, upperLipY, mouthRx * 0.82, 0.032) * 0.34;
+              const lowerLip = gaussian2D(nx, ny, 0, lowerLipY, mouthRx * 0.72, 0.038) * 0.40;
+              const chinHighlight = gaussian2D(nx, ny, 0, 0.74 + jawDrop * 0.25, 0.22, 0.12) * 0.30;
+
+              // Combine facial luminance & depth into dot radius weight (0..1)
+              let luminance =
+                0.26 +
+                zDome * 0.42 +
+                forehead +
+                cheekL +
+                cheekR +
+                noseBridge +
+                noseTip -
+                noseShadow -
+                eyeSocketL -
+                eyeSocketR +
+                eyeballL +
+                eyeballR -
+                pupilL -
+                pupilR -
+                browL -
+                browR +
+                upperLip +
+                lowerLip +
+                chinHighlight;
+
+              luminance = luminance * rimFade * (1 - cavityMask * 0.96);
+              const clampedLum = Math.max(0, Math.min(1, luminance));
+
+              if (clampedLum <= 0.03) continue;
+
+              const radius = maxDotRadius * Math.pow(clampedLum, 0.88);
+              if (radius < 0.45) continue;
+
+              // Blend dot tint between accent color (shadows/vocal lips) and primary highlight color
+              const vocalHighlight = Math.min(1, (upperLip + lowerLip) * 1.4 * mouthOpen);
+              const blend = Math.max(0, Math.min(1, clampedLum * 0.85 - vocalHighlight * 0.45));
+              const r = Math.round(r2 + (r1 - r2) * blend);
+              const g = Math.round(g2 + (g1 - g2) * blend);
+              const b = Math.round(b2 + (b1 - b2) * blend);
+
+              ctx.fillStyle = `rgb(${r},${g},${b})`;
+              ctx.beginPath();
+              ctx.arc(px, py, radius, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+
+          ctx.restore();
+        },
+      },
+    };
+
+    // =========================================================================
+    // 2. APPLICATION STATE & DOM REFERENCES
+    // =========================================================================
+    const state = {
+      activeVisualiserId: 'classicBars',
+      paramsByVisualiser: {},
+      playlist: [], // { id, name, file, url, isDemo }
+      currentTrackIndex: -1,
+      isPlaying: false,
+      audioCtx: null,
+      analyser: null,
+      sourceNode: null,
+      gainNode: null,
+      freqData: new Uint8Array(512),
+      waveData: new Float32Array(512),
+      rafId: null,
+      isRenderingOffline: false,
+      cancelOfflineRequested: false,
+      liveRecorder: null,
+      liveChunks: [],
+      liveStream: null,
+    };
+
+    for (const [id, vis] of Object.entries(VISUALISERS)) {
+      state.paramsByVisualiser[id] = { ...vis.defaults };
+    }
+
+    const dom = {
+      canvas: document.getElementById('visualiser-canvas'),
+      stageOverlay: document.getElementById('stage-overlay'),
+      dropZone: document.getElementById('drop-zone'),
+      fileInput: document.getElementById('audio-file-input'),
+      demoBtn: document.getElementById('demo-track-btn'),
+      playPauseBtn: document.getElementById('play-pause-btn'),
+      playIcon: document.getElementById('play-icon'),
+      pauseIcon: document.getElementById('pause-icon'),
+      seekSlider: document.getElementById('seek-slider'),
+      volumeSlider: document.getElementById('volume-slider'),
+      currentTimeLabel: document.getElementById('current-time-label'),
+      durationTimeLabel: document.getElementById('duration-time-label'),
+      currentTrackLabel: document.getElementById('current-track-label'),
+      statusDot: document.getElementById('status-dot'),
+      playlistSection: document.getElementById('playlist-section'),
+      playlistList: document.getElementById('playlist-list'),
+      clearPlaylistBtn: document.getElementById('clear-playlist-btn'),
+      visualiserSelect: document.getElementById('visualiser-select'),
+      visualiserDescription: document.getElementById('visualiser-description'),
+      dynamicControls: document.getElementById('dynamic-controls'),
+      resetParamsBtn: document.getElementById('reset-params-btn'),
+      exportModal: document.getElementById('export-modal'),
+      openExportModalBtn: document.getElementById('open-export-modal-btn'),
+      closeExportModalBtn: document.getElementById('close-export-modal-btn'),
+      resolutionSelect: document.getElementById('export-resolution-select'),
+      fpsSelect: document.getElementById('export-fps-select'),
+      previewCanvas: document.getElementById('render-preview-canvas'),
+      stageBadge: document.getElementById('render-stage-badge'),
+      speedBadge: document.getElementById('render-speed-badge'),
+      frameCounter: document.getElementById('render-frame-counter'),
+      percentText: document.getElementById('render-percent-text'),
+      progressBar: document.getElementById('render-progress-bar'),
+      elapsedText: document.getElementById('render-elapsed-text'),
+      etaText: document.getElementById('render-eta-text'),
+      messageBox: document.getElementById('export-message-box'),
+      startOfflineBtn: document.getElementById('start-offline-render-btn'),
+      cancelRenderBtn: document.getElementById('cancel-render-btn'),
+      recordLiveBtn: document.getElementById('record-live-btn'),
+    };
+
+    const audioEl = new Audio();
+    audioEl.crossOrigin = 'anonymous';
+    audioEl.preload = 'metadata';
+
+    // =========================================================================
+    // 3. UI & VISUALISER CONTROLS
+    // =========================================================================
+    function getActiveVisualiser() {
+      return VISUALISERS[state.activeVisualiserId] || VISUALISERS.classicBars;
+    }
+
+    function getActiveParams() {
+      return state.paramsByVisualiser[state.activeVisualiserId] || {};
+    }
+
+    function populateVisualiserDropdown() {
+      dom.visualiserSelect.innerHTML = '';
+      for (const vis of Object.values(VISUALISERS)) {
+        const opt = document.createElement('option');
+        opt.value = vis.id;
+        opt.textContent = vis.name;
+        if (vis.id === state.activeVisualiserId) opt.selected = true;
+        dom.visualiserSelect.appendChild(opt);
+      }
+      dom.visualiserDescription.textContent = getActiveVisualiser().description || '';
+    }
+
+    function renderDynamicControls() {
+      const vis = getActiveVisualiser();
+      const params = state.paramsByVisualiser[vis.id];
+      dom.visualiserDescription.textContent = vis.description || '';
+      dom.dynamicControls.innerHTML = '';
+
+      for (const ctrl of vis.controls || []) {
+        const wrapper = document.createElement('div');
+        const currentVal = params[ctrl.key];
+
+        if (ctrl.type === 'checkbox') {
+          wrapper.className = 'flex items-center justify-between';
+          const label = document.createElement('span');
+          label.className = 'text-xs font-medium text-slate-300';
+          label.textContent = ctrl.label;
+
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.checked = Boolean(currentVal);
+          input.className = 'w-4 h-4 rounded accent-indigo-500 cursor-pointer';
+          input.addEventListener('change', () => {
+            params[ctrl.key] = input.checked;
+          });
+
+          wrapper.append(label, input);
+        } else if (ctrl.type === 'color') {
+          wrapper.className = 'flex items-center justify-between';
+          const label = document.createElement('span');
+          label.className = 'text-xs font-medium text-slate-300';
+          label.textContent = ctrl.label;
+
+          const input = document.createElement('input');
+          input.type = 'color';
+          input.value = currentVal || '#6366f1';
+          input.className = 'w-9 h-7 rounded cursor-pointer bg-transparent border border-slate-700';
+          input.addEventListener('input', () => {
+            params[ctrl.key] = input.value;
+          });
+
+          wrapper.append(label, input);
+        } else {
+          wrapper.className = 'space-y-1';
+          const topRow = document.createElement('div');
+          topRow.className = 'flex justify-between text-xs';
+
+          const label = document.createElement('span');
+          label.className = 'font-medium text-slate-300';
+          label.textContent = ctrl.label;
+
+          const valBadge = document.createElement('span');
+          valBadge.className = 'font-mono text-slate-400';
+          valBadge.textContent = String(currentVal);
+
+          const input = document.createElement('input');
+          input.type = 'range';
+          input.min = String(ctrl.min ?? 0);
+          input.max = String(ctrl.max ?? 100);
+          input.step = String(ctrl.step ?? 1);
+          input.value = String(currentVal);
+          input.className = 'w-full accent-indigo-500 cursor-pointer';
+          input.addEventListener('input', () => {
+            const num = Number(input.value);
+            params[ctrl.key] = num;
+            valBadge.textContent = String(num);
+          });
+
+          topRow.append(label, valBadge);
+          wrapper.append(topRow, input);
+        }
+
+        dom.dynamicControls.appendChild(wrapper);
+      }
+    }
+
+    function formatTime(sec) {
+      if (!Number.isFinite(sec) || sec < 0) return '0:00';
+      const mins = Math.floor(sec / 60);
+      const rem = Math.floor(sec % 60);
+      return `${mins}:${rem.toString().padStart(2, '0')}`;
+    }
+
+    function showExportMessage(text, tone = 'info') {
+      dom.messageBox.classList.remove('hidden', 'bg-rose-950/60', 'border-rose-500/40', 'text-rose-200', 'bg-emerald-950/60', 'border-emerald-500/40', 'text-emerald-200', 'bg-indigo-950/60', 'border-indigo-500/40', 'text-indigo-200');
+      if (tone === 'error') {
+        dom.messageBox.classList.add('bg-rose-950/60', 'border-rose-500/40', 'text-rose-200');
+      } else if (tone === 'success') {
+        dom.messageBox.classList.add('bg-emerald-950/60', 'border-emerald-500/40', 'text-emerald-200');
+      } else {
+        dom.messageBox.classList.add('bg-indigo-950/60', 'border-indigo-500/40', 'text-indigo-200');
+      }
+      dom.messageBox.textContent = text;
+    }
+
+    function hideExportMessage() {
+      dom.messageBox.classList.add('hidden');
+      dom.messageBox.textContent = '';
+    }
+
+    // =========================================================================
+    // 4. WEB AUDIO PLAYBACK & SYNTH DEMO GENERATOR
+    // =========================================================================
+    function ensureAudioContext() {
+      if (!state.audioCtx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        state.audioCtx = new AudioCtx();
+        state.analyser = state.audioCtx.createAnalyser();
+        state.analyser.fftSize = 1024;
+        state.analyser.smoothingTimeConstant = 0.82;
+        state.gainNode = state.audioCtx.createGain();
+        state.gainNode.gain.value = Number(dom.volumeSlider.value) || 0.85;
+
+        state.sourceNode = state.audioCtx.createMediaElementSource(audioEl);
+        state.sourceNode.connect(state.analyser);
+        state.analyser.connect(state.gainNode);
+        state.gainNode.connect(state.audioCtx.destination);
+
+        state.freqData = new Uint8Array(state.analyser.frequencyBinCount);
+        state.waveData = new Float32Array(state.analyser.fftSize);
+      }
+      if (state.audioCtx.state === 'suspended') {
+        state.audioCtx.resume().catch(() => {});
+      }
+    }
+
+    // Encodes an AudioBuffer into a downloadable WAV Blob for instant demo playback
+    function audioBufferToWavBlob(buffer) {
+      const numChannels = buffer.numberOfChannels;
+      const sampleRate = buffer.sampleRate;
+      const format = 1; // PCM
+      const bitDepth = 16;
+      const samples = buffer.length;
+      const blockAlign = (numChannels * bitDepth) / 8;
+      const byteRate = sampleRate * blockAlign;
+      const dataSize = samples * blockAlign;
+      const out = new ArrayBuffer(44 + dataSize);
+      const view = new DataView(out);
+
+      const writeStr = (offset, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+      };
+
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + dataSize, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, format, true);
+      view.setUint16(22, numChannels, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, byteRate, true);
+      view.setUint16(32, blockAlign, true);
+      view.setUint16(34, bitDepth, true);
+      writeStr(36, 'data');
+      view.setUint32(40, dataSize, true);
+
+      let offset = 44;
+      for (let i = 0; i < samples; i++) {
+        for (let ch = 0; ch < numChannels; ch++) {
+          const s = Math.max(-1, Math.min(1, buffer.getChannelData(ch)[i]));
+          view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+          offset += 2;
+        }
+      }
+      return new Blob([out], { type: 'audio/wav' });
+    }
+
+    async function generateDemoAudioBuffer(durationSec = 10, sampleRate = 48000) {
+      const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      const ctx = new OfflineCtx(2, Math.ceil(durationSec * sampleRate), sampleRate);
+
+      // Rhythmic synth pulse + bassline
+      const bpm = 124;
+      const beatSec = 60 / bpm;
+      const chordNotes = [110, 130.81, 146.83, 164.81]; // A2, C3, D3, E3
+
+      for (let t = 0; t < durationSec; t += beatSec / 2) {
+        const step = Math.floor(t / (beatSec / 2));
+        const noteFreq = chordNotes[step % chordNotes.length] * (step % 4 === 0 ? 1 : 2);
+
+        const osc = ctx.createOscillator();
+        const env = ctx.createGain();
+        osc.type = step % 2 === 0 ? 'sawtooth' : 'triangle';
+        osc.frequency.setValueAtTime(noteFreq, t);
+
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.exponentialRampToValueAtTime(0.18, t + 0.015);
+        env.gain.exponentialRampToValueAtTime(0.0001, t + beatSec * 0.45);
+
+        osc.connect(env);
+        env.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + beatSec * 0.48);
+      }
+
+      // Soft kick every beat
+      for (let b = 0; b < durationSec; b += beatSec) {
+        const kickOsc = ctx.createOscillator();
+        const kickGain = ctx.createGain();
+        kickOsc.type = 'sine';
+        kickOsc.frequency.setValueAtTime(135, b);
+        kickOsc.frequency.exponentialRampToValueAtTime(38, b + 0.14);
+
+        kickGain.gain.setValueAtTime(0.32, b);
+        kickGain.gain.exponentialRampToValueAtTime(0.0001, b + 0.18);
+
+        kickOsc.connect(kickGain);
+        kickGain.connect(ctx.destination);
+        kickOsc.start(b);
+        kickOsc.stop(b + 0.2);
+      }
+
+      return ctx.startRendering();
+    }
+
+    function renderPlaylistUI() {
+      if (state.playlist.length === 0) {
+        dom.playlistSection.classList.add('hidden');
+        dom.playlistList.innerHTML = '';
+        return;
+      }
+      dom.playlistSection.classList.remove('hidden');
+      dom.playlistList.innerHTML = '';
+
+      state.playlist.forEach((item, idx) => {
+        const li = document.createElement('li');
+        const active = idx === state.currentTrackIndex;
+        li.className = `flex items-center justify-between px-3 py-1.5 rounded-lg text-xs cursor-pointer transition ${
+          active ? 'bg-indigo-600/25 border border-indigo-500/40 text-white' : 'bg-slate-800/60 hover:bg-slate-800 text-slate-300'
+        }`;
+        li.textContent = `${idx + 1}. ${item.name}`;
+        li.addEventListener('click', () => selectTrack(idx, true));
+        dom.playlistList.appendChild(li);
+      });
+    }
+
+    function selectTrack(index, autoplay = false) {
+      if (index < 0 || index >= state.playlist.length) return;
+      state.currentTrackIndex = index;
+      const track = state.playlist[index];
+      audioEl.src = track.url;
+      audioEl.load();
+      dom.currentTrackLabel.textContent = track.name;
+      dom.stageOverlay.classList.add('opacity-0', 'pointer-events-none');
+      dom.playPauseBtn.disabled = false;
+      dom.seekSlider.disabled = false;
+      renderPlaylistUI();
+
+      if (autoplay) {
+        ensureAudioContext();
+        audioEl.play().catch(() => {});
+      }
+    }
+
+    function addFilesToPlaylist(files, autoplayFirst = true) {
+      const validFiles = Array.from(files || []).filter((f) => f.type.startsWith('audio/') || /\.(mp3|wav|ogg|flac|m4a|aac|webm)$/i.test(f.name));
+      if (!validFiles.length) return;
+
+      const startIdx = state.playlist.length;
+      for (const file of validFiles) {
+        state.playlist.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          name: file.name,
+          file,
+          url: URL.createObjectURL(file),
+          isDemo: false,
+        });
+      }
+      selectTrack(startIdx, autoplayFirst);
+    }
+
+    async function loadDemoTrack() {
+      dom.demoBtn.disabled = true;
+      try {
+        const buf = await generateDemoAudioBuffer(10, 48000);
+        const wavBlob = audioBufferToWavBlob(buf);
+        const url = URL.createObjectURL(wavBlob);
+        state.playlist.push({
+          id: `demo-${Date.now()}`,
+          name: 'SynthPulse Demo (10s).wav',
+          file: new File([wavBlob], 'SynthPulse Demo.wav', { type: 'audio/wav' }),
+          url,
+          isDemo: true,
+        });
+        selectTrack(state.playlist.length - 1, true);
+      } catch (err) {
+        console.error('Demo track error:', err);
+      } finally {
+        dom.demoBtn.disabled = false;
+      }
+    }
+
+    // =========================================================================
+    // 5. LIVE CANVAS RENDER LOOP
+    // =========================================================================
+    function syncMainCanvasSize() {
+      const rect = dom.canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetW = Math.max(1, Math.round(rect.width * dpr));
+      const targetH = Math.max(1, Math.round(rect.height * dpr));
+      if (dom.canvas.width !== targetW || dom.canvas.height !== targetH) {
+        dom.canvas.width = targetW;
+        dom.canvas.height = targetH;
+      }
+    }
+
+    function drawLiveFrame(nowMs) {
+      syncMainCanvasSize();
+      const ctx = dom.canvas.getContext('2d');
+      const w = dom.canvas.width;
+      const h = dom.canvas.height;
+
+      if (state.analyser && state.isPlaying) {
+        state.analyser.getByteFrequencyData(state.freqData);
+        state.analyser.getFloatTimeDomainData(state.waveData);
+      } else {
+        // Gentle idle pulse when paused or before playback
+        const t = nowMs * 0.002;
+        for (let i = 0; i < state.freqData.length; i++) {
+          state.freqData[i] = Math.max(4, Math.round((0.08 + 0.06 * Math.sin(t + i * 0.12)) * 255));
+        }
+        for (let i = 0; i < state.waveData.length; i++) {
+          state.waveData[i] = 0.04 * Math.sin(t * 2 + i * 0.06);
+        }
+      }
+
+      const vis = getActiveVisualiser();
+      const params = getActiveParams();
+      vis.render(ctx, w, h, { freq: state.freqData, wave: state.waveData }, params, nowMs / 1000);
+
+      state.rafId = requestAnimationFrame(drawLiveFrame);
+    }
+
+    // =========================================================================
+    // 6. DETERMINISTIC COOLEY-TUKEY FFT & FASTER-THAN-REAL-TIME MP4 EXPORTER
+    // =========================================================================
+    // Converts linear FFT bin magnitudes into Web Audio AnalyserNode byte scale (0..255)
+    function linearMagToAnalyserByte(mag, minDb = -100, maxDb = -30) {
+      const db = mag > 1e-12 ? 20 * Math.log10(mag) : -160;
+      const clamped = Math.max(minDb, Math.min(maxDb, db));
+      const norm = (clamped - minDb) / (maxDb - minDb);
+      return Math.round(Math.max(0, Math.min(255, norm * 255)));
+    }
+
+    // Matches AnalyserNode.getByteFrequencyData / getFloatTimeDomainData with temporal smoothing
+    function computeSpectrumAndWave(
+      monoSamples,
+      sampleRate,
+      timeSec,
+      prevFreq,
+      fftSize = 1024,
+      binCount = 512,
+      smoothing = 0.82
+    ) {
+      const wave = new Float32Array(fftSize);
+      const centerSample = Math.floor(timeSec * sampleRate);
+      const half = Math.floor(fftSize / 2);
+
+      // Hann window + copy waveform slice
+      const re = new Float64Array(fftSize);
+      const im = new Float64Array(fftSize);
+      for (let i = 0; i < fftSize; i++) {
+        const idx = centerSample - half + i;
+        const sample = idx >= 0 && idx < monoSamples.length ? monoSamples[idx] : 0;
+        wave[i] = sample;
+        const hann = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (fftSize - 1)));
+        re[i] = sample * hann;
+        im[i] = 0;
+      }
+
+      // In-place radix-2 Cooley-Tukey FFT
+      for (let i = 1, j = 0; i < fftSize; i++) {
+        let bit = fftSize >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) {
+          const tmpR = re[i]; re[i] = re[j]; re[j] = tmpR;
+          const tmpI = im[i]; im[i] = im[j]; im[j] = tmpI;
+        }
+      }
+
+      for (let len = 2; len <= fftSize; len <<= 1) {
+        const ang = (-2 * Math.PI) / len;
+        const wLenR = Math.cos(ang);
+        const wLenI = Math.sin(ang);
+        for (let i = 0; i < fftSize; i += len) {
+          let wR = 1;
+          let wI = 0;
+          for (let k = 0; k < len >> 1; k++) {
+            const uR = re[i + k];
+            const uI = im[i + k];
+            const vR = re[i + k + (len >> 1)] * wR - im[i + k + (len >> 1)] * wI;
+            const vI = re[i + k + (len >> 1)] * wI + im[i + k + (len >> 1)] * wR;
+            re[i + k] = uR + vR;
+            im[i + k] = uI + vI;
+            re[i + k + (len >> 1)] = uR - vR;
+            im[i + k + (len >> 1)] = uI - vI;
+            const nextWR = wR * wLenR - wI * wLenI;
+            wI = wR * wLenI + wI * wLenR;
+            wR = nextWR;
+          }
+        }
+      }
+
+      const freq = new Uint8Array(binCount);
+      // Coherent Hann-windowed single-tone amplitude normalization (~fftSize / 4)
+      const normFactor = fftSize * 0.25;
+      for (let b = 0; b < binCount; b++) {
+        const mag = Math.hypot(re[b], im[b]) / normFactor;
+        const targetByte = linearMagToAnalyserByte(mag, -95, -24);
+        if (prevFreq && prevFreq.length === binCount) {
+          const smoothed = smoothing * prevFreq[b] + (1 - smoothing) * targetByte;
+          freq[b] = Math.round(Math.max(0, Math.min(255, smoothed)));
+        } else {
+          freq[b] = targetByte;
+        }
+      }
+
+      return { freq, wave };
+    }
+
+    async function decodeCurrentTrackToBuffer(sampleRate = 48000) {
+      const current = state.playlist[state.currentTrackIndex];
+      if (!current) {
+        return generateDemoAudioBuffer(10, sampleRate);
+      }
+
+      const arrayBuf = current.file
+        ? await current.file.arrayBuffer()
+        : await (await fetch(current.url)).arrayBuffer();
+
+      const tempCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate });
+      try {
+        return await tempCtx.decodeAudioData(arrayBuf.slice(0));
+      } finally {
+        if (tempCtx.state !== 'closed') {
+          tempCtx.close().catch(() => {});
+        }
+      }
+    }
+
+    async function probeVideoConfig(width, height, fps) {
+      if (typeof VideoEncoder === 'undefined' || typeof VideoEncoder.isConfigSupported !== 'function') {
+        return null;
+      }
+      const bitrate = width >= 1920 ? (fps >= 60 ? 12_000_000 : 8_000_000) : (fps >= 60 ? 6_000_000 : 4_500_000);
+      const codecs = [
+        'avc1.64002a',
+        'avc1.64001f',
+        'avc1.4d002a',
+        'avc1.4d001f',
+        'avc1.42002a',
+        'avc1.42001f',
+      ];
+      const accels = ['prefer-hardware', 'no-preference', 'prefer-software'];
+
+      for (const codec of codecs) {
+        for (const hardwareAcceleration of accels) {
+          const cfg = {
+            codec,
+            width,
+            height,
+            bitrate,
+            framerate: fps,
+            hardwareAcceleration,
+            latencyMode: 'quality',
+          };
+          try {
+            const res = await VideoEncoder.isConfigSupported(cfg);
+            if (res && res.supported) {
+              return res.config || cfg;
+            }
+          } catch (_) {
+            // Try next candidate
+          }
+        }
+      }
+      return null;
+    }
+
+    async function probeAudioConfig(sampleRate, numberOfChannels) {
+      if (typeof AudioEncoder === 'undefined' || typeof AudioEncoder.isConfigSupported !== 'function') {
+        return null;
+      }
+      const candidates = [
+        { codec: 'mp4a.40.2', sampleRate, numberOfChannels, bitrate: 192_000 },
+        { codec: 'opus', sampleRate, numberOfChannels, bitrate: 160_000 },
+      ];
+      for (const cfg of candidates) {
+        try {
+          const res = await AudioEncoder.isConfigSupported(cfg);
+          if (res && res.supported) {
+            return { type: 'webcodecs', config: res.config || cfg };
+          }
+        } catch (_) {
+          // Try next candidate
+        }
+      }
+      return null;
+    }
+
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+
+    async function startFastOfflineRender() {
+      if (state.isRenderingOffline) return;
+      hideExportMessage();
+
+      const [wStr, hStr] = dom.resolutionSelect.value.split('x');
+      const width = Number(wStr) || 1920;
+      const height = Number(hStr) || 1080;
+      const fps = Number(dom.fpsSelect.value) || 60;
+      const sampleRate = 48000;
+
+      const previewCtx = dom.previewCanvas.getContext('2d');
+      dom.previewCanvas.width = width;
+      dom.previewCanvas.height = height;
+
+      const offscreenCanvas = document.createElement('canvas');
+      offscreenCanvas.width = width;
+      offscreenCanvas.height = height;
+      const offCtx = offscreenCanvas.getContext('2d');
+
+      state.isRenderingOffline = true;
+      state.cancelOfflineRequested = false;
+      dom.startOfflineBtn.disabled = true;
+      dom.recordLiveBtn.disabled = true;
+      dom.cancelRenderBtn.classList.remove('hidden');
+
+      const wallStart = performance.now();
+      let videoEncoder = null;
+      let audioEncoder = null;
+
+      try {
+        dom.stageBadge.textContent = 'DECODING AUDIO';
+        dom.frameCounter.textContent = 'Decoding audio track for offline analysis...';
+        const audioBuffer = await decodeCurrentTrackToBuffer(sampleRate);
+
+        const duration = Math.max(0.5, audioBuffer.duration);
+        const channels = Math.min(2, Math.max(1, audioBuffer.numberOfChannels));
+        const left = audioBuffer.getChannelData(0);
+        const right = audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : left;
+        const mono = new Float32Array(audioBuffer.length);
+        for (let i = 0; i < audioBuffer.length; i++) {
+          mono[i] = 0.5 * (left[i] + right[i]);
+        }
+
+        const totalFrames = Math.max(1, Math.ceil(duration * fps));
+
+        dom.stageBadge.textContent = 'PROBING CODECS';
+        dom.frameCounter.textContent = 'Checking browser WebCodecs video & audio encoders...';
+
+        const videoConfig = await probeVideoConfig(width, height, fps);
+        if (!videoConfig) {
+          throw new Error('No supported H.264 VideoEncoder found in this browser. Try "Record Live (Real-Time Fallback)".');
+        }
+
+        let audioProbe = await probeAudioConfig(sampleRate, channels);
+        let wasmAacEncoder = null;
+        let muxerAudioCodec = 'aac';
+
+        if (!audioProbe) {
+          try {
+            const { createEncoder } = await import('https://esm.sh/@bokuweb/aac-encoder@1.2.1');
+            wasmAacEncoder = await createEncoder({
+              sampleRate,
+              channels,
+              bitrate: 192,
+            });
+            audioProbe = { type: 'wasm-aac' };
+            muxerAudioCodec = 'aac';
+          } catch (_) {
+            audioProbe = null;
+          }
+        } else if (audioProbe.config.codec === 'opus') {
+          muxerAudioCodec = 'opus';
+        }
+
+        const { Muxer, ArrayBufferTarget } = await import('https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/+esm');
+        const target = new ArrayBufferTarget();
+        const muxerOptions = {
+          target,
+          video: {
+            codec: 'avc',
+            width,
+            height,
+          },
+          fastStart: 'in-memory',
+        };
+        if (audioProbe) {
+          muxerOptions.audio = {
+            codec: muxerAudioCodec,
+            numberOfChannels: channels,
+            sampleRate,
+          };
+        }
+
+        const muxer = new Muxer(muxerOptions);
+
+        videoEncoder = new VideoEncoder({
+          output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+          error: (e) => {
+            throw e;
+          },
+        });
+        videoEncoder.configure(videoConfig);
+
+        if (audioProbe && audioProbe.type === 'webcodecs') {
+          audioEncoder = new AudioEncoder({
+            output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+            error: (e) => {
+              throw e;
+            },
+          });
+          audioEncoder.configure(audioProbe.config);
+
+          // Feed interleaved/planar PCM into AudioEncoder
+          const chunkSize = sampleRate; // 1s chunks
+          for (let start = 0; start < audioBuffer.length; start += chunkSize) {
+            const count = Math.min(chunkSize, audioBuffer.length - start);
+            const planar = new Float32Array(count * channels);
+            for (let c = 0; c < channels; c++) {
+              const chData = audioBuffer.getChannelData(c);
+              planar.set(chData.subarray(start, start + count), c * count);
+            }
+            const audioData = new AudioData({
+              format: 'f32-planar',
+              sampleRate,
+              numberOfFrames: count,
+              numberOfChannels: channels,
+              timestamp: Math.round((start / sampleRate) * 1_000_000),
+              data: planar,
+            });
+            audioEncoder.encode(audioData);
+            audioData.close();
+          }
+          await audioEncoder.flush();
+        } else if (audioProbe && audioProbe.type === 'wasm-aac' && wasmAacEncoder) {
+          const blockSize = 1024;
+          const interleaved = new Float32Array(blockSize * channels);
+          let encodedSamples = 0;
+          for (let start = 0; start < audioBuffer.length; start += blockSize) {
+            const count = Math.min(blockSize, audioBuffer.length - start);
+            for (let i = 0; i < count; i++) {
+              for (let c = 0; c < channels; c++) {
+                interleaved[i * channels + c] = audioBuffer.getChannelData(c)[start + i];
+              }
+            }
+            if (count < blockSize) {
+              interleaved.fill(0, count * channels);
+            }
+            const aacPacket = wasmAacEncoder.encode(interleaved);
+            if (aacPacket && aacPacket.byteLength > 0) {
+              const tsUs = Math.round((encodedSamples / sampleRate) * 1_000_000);
+              const durUs = Math.round((count / sampleRate) * 1_000_000);
+              muxer.addAudioChunkRaw(
+                aacPacket,
+                'key',
+                tsUs,
+                durUs
+              );
+            }
+            encodedSamples += count;
+          }
+          const flushPacket = wasmAacEncoder.flush();
+          if (flushPacket && flushPacket.byteLength > 0) {
+            muxer.addAudioChunkRaw(
+              flushPacket,
+              'key',
+              Math.round((encodedSamples / sampleRate) * 1_000_000),
+              0
+            );
+          }
+        }
+
+        dom.stageBadge.textContent = 'RENDERING FRAMES';
+        const vis = getActiveVisualiser();
+        const params = getActiveParams();
+        const frameDurationUs = Math.round(1_000_000 / fps);
+        let smoothedFreq = new Uint8Array(512);
+
+        for (let frame = 0; frame < totalFrames; frame++) {
+          if (state.cancelOfflineRequested) {
+            throw new Error('Render cancelled by user.');
+          }
+
+          const timeSec = frame / fps;
+          const spectrum = computeSpectrumAndWave(mono, sampleRate, timeSec, smoothedFreq, 1024, 512, 0.82);
+          smoothedFreq = spectrum.freq;
+          vis.render(offCtx, width, height, spectrum, params, timeSec);
+
+          const vFrame = new VideoFrame(offscreenCanvas, {
+            timestamp: frame * frameDurationUs,
+            duration: frameDurationUs,
+          });
+          videoEncoder.encode(vFrame, { keyFrame: frame % (fps * 2) === 0 });
+          vFrame.close();
+
+          // Update live preview & telemetry every few frames so UI stays responsive
+          if (frame % 3 === 0 || frame === totalFrames - 1) {
+            previewCtx.drawImage(offscreenCanvas, 0, 0, width, height);
+            const pct = ((frame + 1) / totalFrames) * 100;
+            const elapsedSec = (performance.now() - wallStart) / 1000;
+            const mediaElapsedSec = timeSec;
+            const speedX = elapsedSec > 0.05 ? (mediaElapsedSec / elapsedSec).toFixed(1) : '--';
+            const rate = (frame + 1) / Math.max(0.01, elapsedSec);
+            const remainingFrames = totalFrames - (frame + 1);
+            const etaSec = rate > 0 ? remainingFrames / rate : 0;
+
+            dom.progressBar.style.width = `${pct.toFixed(1)}%`;
+            dom.percentText.textContent = `${Math.round(pct)}%`;
+            dom.frameCounter.textContent = `Frame ${frame + 1} / ${totalFrames}`;
+            dom.speedBadge.textContent = `${speedX}x`;
+            dom.elapsedText.textContent = `Elapsed: ${elapsedSec.toFixed(1)}s`;
+            dom.etaText.textContent = `ETA: ${etaSec.toFixed(1)}s`;
+
+            await new Promise((r) => setTimeout(r, 0));
+          }
+
+          // Backpressure guard if encoder queue builds up
+          while (videoEncoder.encodeQueueSize > 8 && !state.cancelOfflineRequested) {
+            await new Promise((r) => setTimeout(r, 4));
+          }
+        }
+
+        if (state.cancelOfflineRequested) {
+          throw new Error('Render cancelled by user.');
+        }
+
+        dom.stageBadge.textContent = 'MUXING MP4';
+        dom.frameCounter.textContent = 'Finalizing MP4 container...';
+        await videoEncoder.flush();
+        muxer.finalize();
+
+        const mp4Blob = new Blob([target.buffer], { type: 'video/mp4' });
+        const trackName = (state.playlist[state.currentTrackIndex]?.name || 'visualiser')
+          .replace(/\.[^/.]+$/, '')
+          .replace(/[^a-zA-Z0-9_-]+/g, '_');
+        triggerBlobDownload(mp4Blob, `${trackName}-${width}x${height}-${fps}fps.mp4`);
+
+        dom.stageBadge.textContent = 'COMPLETE';
+        dom.progressBar.style.width = '100%';
+        dom.percentText.textContent = '100%';
+        const audioNote = audioProbe ? 'with audio' : '(video-only fallback)';
+        showExportMessage(`Exported ${trackName}-${width}x${height}-${fps}fps.mp4 ${audioNote}!`, 'success');
+      } catch (err) {
+        console.error('Offline render error:', err);
+        dom.stageBadge.textContent = 'ERROR';
+        showExportMessage(err && err.message ? err.message : 'Video export failed.', 'error');
+      } finally {
+        if (videoEncoder && videoEncoder.state !== 'closed') {
+          try { videoEncoder.close(); } catch (_) {}
+        }
+        if (audioEncoder && audioEncoder.state !== 'closed') {
+          try { audioEncoder.close(); } catch (_) {}
+        }
+        state.isRenderingOffline = false;
+        dom.startOfflineBtn.disabled = false;
+        dom.recordLiveBtn.disabled = false;
+        dom.cancelRenderBtn.classList.add('hidden');
+      }
+    }
+
+    // Real-time MediaRecorder fallback
+    async function toggleLiveRecording() {
+      if (state.liveRecorder && state.liveRecorder.state === 'recording') {
+        state.liveRecorder.stop();
+        return;
+      }
+
+      hideExportMessage();
+      try {
+        ensureAudioContext();
+        const fps = Number(dom.fpsSelect.value) || 60;
+        const canvasStream = dom.canvas.captureStream(fps);
+        const dest = state.audioCtx.createMediaStreamDestination();
+        state.gainNode.connect(dest);
+
+        const combinedTracks = [
+          ...canvasStream.getVideoTracks(),
+          ...dest.stream.getAudioTracks(),
+        ];
+        const stream = new MediaStream(combinedTracks);
+        state.liveStream = stream;
+        state.liveChunks = [];
+
+        const mimeCandidates = [
+          'video/webm;codecs=vp9,opus',
+          'video/webm;codecs=vp8,opus',
+          'video/webm',
+        ];
+        const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+        const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+        state.liveRecorder = recorder;
+
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) state.liveChunks.push(e.data);
+        };
+
+        recorder.onstop = () => {
+          const blob = new Blob(state.liveChunks, { type: mimeType || 'video/webm' });
+          triggerBlobDownload(blob, `soniccanvas-live-${Date.now()}.webm`);
+          dom.recordLiveBtn.textContent = 'Record Live (Real-Time Fallback)';
+          dom.stageBadge.textContent = 'SAVED';
+          showExportMessage('Live recording downloaded!', 'success');
+          if (state.liveStream) {
+            state.liveStream.getTracks().forEach((t) => t.stop());
+            state.liveStream = null;
+          }
+        };
+
+        if (audioEl.src && audioEl.paused) {
+          await audioEl.play().catch(() => {});
+        }
+
+        recorder.start(250);
+        dom.recordLiveBtn.textContent = 'Stop & Download Recording';
+        dom.stageBadge.textContent = 'LIVE REC';
+        showExportMessage('Recording live canvas + audio in real time. Click "Stop & Download Recording" when done.', 'info');
+      } catch (err) {
+        console.error('Live recording error:', err);
+        showExportMessage(err && err.message ? err.message : 'Unable to start live recording.', 'error');
+      }
+    }
+
+    // =========================================================================
+    // 7. EVENT WIRING & INITIALIZATION
+    // =========================================================================
+    dom.visualiserSelect.addEventListener('change', () => {
+      state.activeVisualiserId = dom.visualiserSelect.value;
+      renderDynamicControls();
+    });
+
+    dom.resetParamsBtn.addEventListener('click', () => {
+      const vis = getActiveVisualiser();
+      state.paramsByVisualiser[vis.id] = { ...vis.defaults };
+      renderDynamicControls();
+    });
+
+    dom.fileInput.addEventListener('change', (e) => {
+      addFilesToPlaylist(e.target.files, true);
+      e.target.value = '';
+    });
+
+    dom.demoBtn.addEventListener('click', loadDemoTrack);
+
+    dom.clearPlaylistBtn.addEventListener('click', () => {
+      audioEl.pause();
+      audioEl.removeAttribute('src');
+      state.playlist = [];
+      state.currentTrackIndex = -1;
+      dom.currentTrackLabel.textContent = 'No track loaded';
+      dom.stageOverlay.classList.remove('opacity-0', 'pointer-events-none');
+      dom.playPauseBtn.disabled = true;
+      dom.seekSlider.disabled = true;
+      dom.seekSlider.value = '0';
+      dom.currentTimeLabel.textContent = '0:00';
+      dom.durationTimeLabel.textContent = '0:00';
+      renderPlaylistUI();
+    });
+
+    ['dragenter', 'dragover'].forEach((evt) => {
+      dom.dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dom.dropZone.classList.add('ring-2', 'ring-indigo-500');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach((evt) => {
+      dom.dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dom.dropZone.classList.remove('ring-2', 'ring-indigo-500');
+      });
+    });
+
+    dom.dropZone.addEventListener('drop', (e) => {
+      const dt = e.dataTransfer;
+      if (dt && dt.files && dt.files.length) {
+        addFilesToPlaylist(dt.files, true);
+      }
+    });
+
+    dom.playPauseBtn.addEventListener('click', () => {
+      if (!audioEl.src) return;
+      ensureAudioContext();
+      if (audioEl.paused) {
+        audioEl.play().catch(() => {});
+      } else {
+        audioEl.pause();
+      }
+    });
+
+    audioEl.addEventListener('play', () => {
+      state.isPlaying = true;
+      dom.playIcon.classList.add('hidden');
+      dom.pauseIcon.classList.remove('hidden');
+      dom.statusDot.classList.remove('bg-slate-500');
+      dom.statusDot.classList.add('bg-emerald-400');
+    });
+
+    audioEl.addEventListener('pause', () => {
+      state.isPlaying = false;
+      dom.playIcon.classList.remove('hidden');
+      dom.pauseIcon.classList.add('hidden');
+      dom.statusDot.classList.remove('bg-emerald-400');
+      dom.statusDot.classList.add('bg-slate-500');
+    });
+
+    audioEl.addEventListener('loadedmetadata', () => {
+      dom.seekSlider.max = String(audioEl.duration || 100);
+      dom.durationTimeLabel.textContent = formatTime(audioEl.duration);
+    });
+
+    audioEl.addEventListener('timeupdate', () => {
+      if (!Number.isFinite(audioEl.duration)) return;
+      dom.seekSlider.value = String(audioEl.currentTime);
+      dom.currentTimeLabel.textContent = formatTime(audioEl.currentTime);
+    });
+
+    audioEl.addEventListener('ended', () => {
+      if (state.currentTrackIndex + 1 < state.playlist.length) {
+        selectTrack(state.currentTrackIndex + 1, true);
+      }
+    });
+
+    dom.seekSlider.addEventListener('input', () => {
+      if (Number.isFinite(audioEl.duration)) {
+        audioEl.currentTime = Number(dom.seekSlider.value);
+        dom.currentTimeLabel.textContent = formatTime(audioEl.currentTime);
+      }
+    });
+
+    dom.volumeSlider.addEventListener('input', () => {
+      const vol = Number(dom.volumeSlider.value);
+      audioEl.volume = vol;
+      if (state.gainNode) state.gainNode.gain.value = vol;
+    });
+
+    dom.openExportModalBtn.addEventListener('click', () => {
+      hideExportMessage();
+      dom.exportModal.classList.remove('hidden');
+      dom.exportModal.classList.add('flex');
+    });
+
+    dom.closeExportModalBtn.addEventListener('click', () => {
+      if (state.isRenderingOffline) {
+        state.cancelOfflineRequested = true;
+      }
+      dom.exportModal.classList.add('hidden');
+      dom.exportModal.classList.remove('flex');
+    });
+
+    dom.startOfflineBtn.addEventListener('click', startFastOfflineRender);
+    dom.cancelRenderBtn.addEventListener('click', () => {
+      state.cancelOfflineRequested = true;
+    });
+    dom.recordLiveBtn.addEventListener('click', toggleLiveRecording);
+
+    window.addEventListener('resize', syncMainCanvasSize);
+
+    // Boot
+    populateVisualiserDropdown();
+    renderDynamicControls();
+    syncMainCanvasSize();
+    state.rafId = requestAnimationFrame(drawLiveFrame);
+  </script>
+</body>
+</html>
