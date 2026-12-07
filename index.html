@@ -993,6 +993,8 @@
         sceneMode: 'city',
         cols: 112,
         rows: 42,
+        dynamicDotCount: false,
+        dotDriftSpeed: 0.35,
         scrollSpeed: 0.55,
         pastelShiftSpeed: 0.25,
         sensitivity: 1.0,
@@ -1016,6 +1018,8 @@
         },
         { key: 'cols', label: 'Dot Columns', type: 'range', min: 24, max: 220, step: 4 },
         { key: 'rows', label: 'Dot Rows', type: 'range', min: 8, max: 80, step: 2 },
+        { key: 'dynamicDotCount', label: 'Slow Dot Count Drift', type: 'checkbox' },
+        { key: 'dotDriftSpeed', label: 'Dot Count Drift Speed', type: 'range', min: 0.1, max: 1.5, step: 0.05 },
         { key: 'scrollSpeed', label: 'Drift Speed (R → L)', type: 'range', min: 0.05, max: 2.0, step: 0.05 },
         { key: 'pastelShiftSpeed', label: 'Pastel Hue Shift', type: 'range', min: 0, max: 1.5, step: 0.05 },
         { key: 'sensitivity', label: 'Audio Reactivity', type: 'range', min: 0.4, max: 2.2, step: 0.1 },
@@ -1028,8 +1032,40 @@
       render(ctx, width, height, { freq }, params, time = 0) {
         const bg = params.bgColor || '#040508';
         const mode = params.sceneMode || 'city';
-        const cols = Math.max(12, Number(params.cols) || 112);
-        const rows = Math.max(4, Number(params.rows) || 42);
+        const baseCols = Math.max(12, Number(params.cols) || 112);
+        const baseRows = Math.max(4, Number(params.rows) || 42);
+
+        // Smoothly interpolate toward periodic random column (<=220) and row (<=80) targets
+        let cols = baseCols;
+        let rows = baseRows;
+        if (params.dynamicDotCount) {
+          const driftSpeed = Math.max(0.05, Number(params.dotDriftSpeed) || 0.35);
+          // Slower cycle period (~14s at default speed) for calm, unhurried changes
+          const stepSec = 4.9 / driftSpeed;
+          const scaledTime = time * driftSpeed;
+          const stepIdx = Math.floor(scaledTime / 4.9);
+          const stepFrac = (scaledTime - stepIdx * 4.9) / 4.9;
+          // Smoother quintic interpolation (smootherstep) to avoid abrupt start/end jitter
+          const ease = stepFrac * stepFrac * stepFrac * (stepFrac * (stepFrac * 6 - 15) + 10);
+
+          const hashTarget = (idx, salt, minV, maxV) => {
+            const x = Math.sin(idx * 127.1 + salt * 311.7) * 43758.5453123;
+            const u = x - Math.floor(x);
+            return Math.round(minV + u * (maxV - minV));
+          };
+
+          const prevCols = hashTarget(stepIdx, 1.3, 56, 220);
+          const nextCols = hashTarget(stepIdx + 1, 1.3, 56, 220);
+          const prevRows = hashTarget(stepIdx, 7.9, 20, 80);
+          const nextRows = hashTarget(stepIdx + 1, 7.9, 20, 80);
+
+          const exactCols = prevCols + (nextCols - prevCols) * ease;
+          const exactRows = prevRows + (nextRows - prevRows) * ease;
+          cols = Math.max(24, Math.min(220, Math.round(exactCols)));
+          rows = Math.max(8, Math.min(80, Math.round(exactRows)));
+          state.lastActiveDotGrid = `${cols}×${rows}`;
+        }
+
         const scrollSpeed = Number(params.scrollSpeed) ?? 0.55;
         const pastelSpeed = Number(params.pastelShiftSpeed) ?? 0.25;
         const sens = Number(params.sensitivity) || 1.0;
@@ -1409,15 +1445,30 @@
           label.className = 'text-xs font-medium text-slate-300';
           label.textContent = ctrl.label;
 
+          const rightGroup = document.createElement('div');
+          rightGroup.className = 'flex items-center gap-2';
+
+          let statusBadge = null;
+          if (ctrl.key === 'dynamicDotCount') {
+            statusBadge = document.createElement('span');
+            statusBadge.className = 'font-mono text-[11px] text-indigo-300';
+            statusBadge.textContent = currentVal ? `${params.cols}×${params.rows}` : 'Off';
+          }
+
           const input = document.createElement('input');
           input.type = 'checkbox';
           input.checked = Boolean(currentVal);
           input.className = 'w-4 h-4 rounded accent-indigo-500 cursor-pointer';
           input.addEventListener('change', () => {
             params[ctrl.key] = input.checked;
+            if (statusBadge) {
+              statusBadge.textContent = input.checked ? `${params.cols}×${params.rows}` : 'Off';
+            }
           });
 
-          wrapper.append(label, input);
+          if (statusBadge) rightGroup.appendChild(statusBadge);
+          rightGroup.appendChild(input);
+          wrapper.append(label, rightGroup);
         } else if (ctrl.type === 'text') {
           wrapper.className = 'space-y-1';
           const label = document.createElement('label');
@@ -1456,12 +1507,12 @@
           label.textContent = ctrl.label;
 
           const select = document.createElement('select');
-          select.className = 'w-full rounded-xl bg-slate-800 border border-slate-700 text-xs text-slate-200 px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500';
+          select.className = 'w-full rounded-xl bg-slate-800 border border-slate-700 text-xs text-slate-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500';
           for (const optDef of ctrl.options || []) {
             const opt = document.createElement('option');
-            opt.value = String(optDef.value);
+            opt.value = optDef.value;
             opt.textContent = optDef.label;
-            if (String(currentVal) === String(optDef.value)) opt.selected = true;
+            if (optDef.value === currentVal) opt.selected = true;
             select.appendChild(opt);
           }
           select.addEventListener('change', () => {
